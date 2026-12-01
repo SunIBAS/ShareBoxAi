@@ -1,0 +1,50 @@
+# Local runtime data and secrets
+data/
+cmd/freedrive/data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.key
+*.pem
+.env
+.env.*
+!.env.example
+
+# Runtime config (host paths, per-installation settings)
+/freedrive.json
+/freedrive.json.tmp
+
+# Build outputs
+/freedrive
+/freedrive.exe
+/freedrive.new.exe
+/freedrive.new.exe~
+bin/
+dist/
+build/
+*.exe
+*.exe~
+*.out
+*.test
+
+# Agent/tool state
+.freebuff/
+
+# Desktop client (Tauri)
+desktop/node_modules/
+desktop/dist/
+desktop/src-tauri/target/
+
+# Logs and temp
+*.log
+tmp/
+temp/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+ss.sh
