@@ -63,18 +63,37 @@ const App = (() => {
         });
     }
 
+    // Hide actions this account may not perform. The server enforces the same
+    // permissions, so this only keeps the interface honest.
+    function applyCapabilities() {
+        const canUpload = API.can('file.upload');
+        const canFolder = API.can('folder.create');
+        ['file-upload-action', 'folder-upload-action', 'new-doc-action', 'new-sheet-action', 'new-presentation-action'].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) el.classList.toggle('hidden', !canUpload);
+        });
+        ['new-folder-action', 'new-folder-btn'].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) el.classList.toggle('hidden', !canFolder);
+        });
+        const menuBtn = document.getElementById('new-menu-btn');
+        if (menuBtn) menuBtn.classList.toggle('hidden', !(canUpload || canFolder));
+    }
+
     async function refreshProfileFromServer() {
         try {
             const user = await API.me();
             if (user?.id) {
                 API.setUser(user);
                 syncAvatarCache(user.avatar_url || '');
+                applyCapabilities();
                 return user;
             }
         } catch {
             /* ignore */
         } finally {
             refreshUserUI();
+            applyCapabilities();
         }
         return null;
     }

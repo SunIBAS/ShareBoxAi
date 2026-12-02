@@ -111,6 +111,9 @@ const AdminPanel = (() => {
         settingsDirty: false,
         settingsErrors: {},
         settingsSavedUntil: 0,
+        groups: [],
+        groupDraft: [],
+        groupsDirty: false,
         systemConfig: null,
         mountsDraft: [],
         systemDirty: false,
@@ -385,9 +388,20 @@ const AdminPanel = (() => {
         return out;
     }
 
+    // User groups: a group owns a permission set, every member inherits all of
+    // it, and an administrator can add permissions to a single user on top.
+    const CAPABILITIES = ['file.upload', 'folder.create', 'share.link', 'file.delete.permanent', 'mount.write'];
+    const CAPABILITY_LABELS = {
+        'file.upload': '上传文件',
+        'folder.create': '新建文件夹',
+        'share.link': '创建分享链接',
+        'file.delete.permanent': '永久删除',
+        'mount.write': '共享目录写入',
+    };
+
     function normalizeSection(section) {
         const s = String(section || 'dashboard').toLowerCase();
-        if (['dashboard', 'users', 'storage', 'activity', 'security', 'shares', 'settings'].includes(s)) return s;
+        if (['dashboard', 'users', 'groups', 'storage', 'activity', 'security', 'shares', 'settings'].includes(s)) return s;
         return 'dashboard';
     }
 
@@ -457,7 +471,7 @@ const AdminPanel = (() => {
     }
 
     async function hydrateData() {
-        const [statsRes, usersRes, diskRes, activityRes, filesRes, invitesRes, backupsRes, breakdownRes] = await Promise.all([
+        const [statsRes, usersRes, diskRes, activityRes, filesRes, invitesRes, backupsRes, breakdownRes, groupsRes] = await Promise.all([
             API.admin.stats().catch(() => ({})),
             API.admin.users().catch(() => ({ users: [] })),
             API.diskStats().catch(() => ({})),
@@ -466,6 +480,7 @@ const AdminPanel = (() => {
             API.admin.invites().catch(() => ({ invites: [] })),
             API.admin.listBackups().catch(() => ({ backups: [] })),
             API.admin.storageBreakdown().catch(() => ({ breakdown: null })),
+            API.admin.groups().catch(() => ({ groups: [] })),
         ]);
 
         state.stats = statsRes.stats || statsRes || {};
@@ -476,6 +491,8 @@ const AdminPanel = (() => {
         state.invites = (Array.isArray(invitesRes.invites) ? invitesRes.invites : []).map(mapInviteRecord);
         state.backups = Array.isArray(backupsRes.backups) ? backupsRes.backups : [];
         state.storageBreakdown = breakdownRes?.breakdown || null;
+        state.groups = Array.isArray(groupsRes.groups) ? groupsRes.groups : [];
+        groupDraftFromServer();
 
         ensureUserMeta();
         saveLocalUiState();
@@ -804,6 +821,7 @@ const AdminPanel = (() => {
                                     <th style="width: 48px; text-align:center;"><input class="gd-checkbox" type="checkbox" data-admin-action="toggle-all-users" ${pageMeta.rows.length && pageMeta.rows.every((u) => state.userSelection.has(u.id)) ? 'checked' : ''}></th>
                                     <th>${I18n.t("User")}</th>
                                     <th>${I18n.t("Role")}</th>
+                                    <th>用户组</th>
                                     <th>${I18n.t("Storage")}</th>
                                     <th>${I18n.t("Last Active")}</th>
                                     <th>${I18n.t("Status")}</th>
@@ -830,6 +848,7 @@ const AdminPanel = (() => {
                                                 </div>
                                             </td>
                                             <td><span class="gd-role-badge gd-role-${String(u.role).toLowerCase()}">${roleLabel(u.role)}</span></td>
+                                            <td style="color:#3c4043;">${esc(u.group_name || '—')}</td>
                                             <td>
                                                 <div class="gd-usage-cell" style="width: 120px;">
                                                     <span style="font-size:12px;">${Components.formatSize(used)} / ${Math.round(quota/(1024**3))} GB</span>
@@ -854,7 +873,7 @@ const AdminPanel = (() => {
                                             </td>
                                         </tr>
                                     `;
-                                }).join('') || `<tr><td colspan="7" class="gd-empty-table">${I18n.t("No users found")}</td></tr>`}
+                                }).join('') || `<tr><td colspan="8" class="gd-empty-table">${I18n.t("No users found")}</td></tr>`}
                             </tbody>
                         </table>
                     </div>
@@ -929,6 +948,23 @@ const AdminPanel = (() => {
                                 <option value="admin" ${String(u.role || '').toLowerCase() === 'admin' ? 'selected' : ''}>${I18n.t("Admin")}</option>
                                 <option value="guest" ${String(u.role || '').toLowerCase() === 'guest' ? 'selected' : ''}>${I18n.t("Guest")}</option>
                             </select>
+                        </div>
+                        <div class="gd-input-group">
+                            <label>用户组（继承该组全部权限）</label>
+                            <select class="gd-input" id="drawer-group">
+                                ${(state.groups || []).map((g) => `<option value="${g.id}" ${u.group_id === g.id ? 'selected' : ''}>${esc(g.name)}（${(g.permissions || []).length} 项权限）</option>`).join('') || '<option value="default-group">默认用户组</option>'}
+                            </select>
+                        </div>
+                        <div class="gd-input-group">
+                            <label>额外权限（在组权限之上追加）</label>
+                            <div style="display:flex;flex-direction:column;gap:6px;">
+                                ${CAPABILITIES.map((cap) => `
+                                    <label style="display:flex;align-items:center;gap:6px;font-size:13px;">
+                                        <input type="checkbox" data-drawer-extra value="${cap}" ${(u.extra_permissions || []).includes(cap) ? 'checked' : ''}>
+                                        ${esc(CAPABILITY_LABELS[cap] || cap)}
+                                    </label>`).join('')}
+                            </div>
+                            <span style="font-size:12px;color:#5f6368;">生效权限：${esc((u.permissions || []).map((c) => CAPABILITY_LABELS[c] || c).join('、') || '无')}</span>
                         </div>
                         <div class="gd-input-group">
                             <label>${I18n.t("Storage quota")}</label>
@@ -1703,6 +1739,83 @@ const AdminPanel = (() => {
         `;
     }
 
+    function groupDraftFromServer() {
+        state.groupDraft = (state.groups || []).map((g) => ({
+            id: g.id,
+            name: g.name || '',
+            description: g.description || '',
+            permissions: Array.isArray(g.permissions) ? [...g.permissions] : [],
+            user_count: Number(g.user_count || 0),
+        }));
+        state.groupsDirty = false;
+    }
+
+    function renderGroupsSection() {
+        const rows = state.groupDraft.map((g, i) => `
+            <tr>
+                <td>
+                    <input class="gd-input" data-group-index="${i}" data-group-field="name" value="${esc(g.name)}" placeholder="组名">
+                    ${g.id === 'default-group' ? '<div style="font-size:11px;color:#5f6368;margin-top:4px;">默认组（新用户自动加入，不可删除）</div>' : ''}
+                </td>
+                <td><input class="gd-input" data-group-index="${i}" data-group-field="description" value="${esc(g.description)}" placeholder="说明（可选）"></td>
+                <td>
+                    <div style="display:flex;gap:12px;flex-wrap:wrap;">
+                        ${CAPABILITIES.map((cap) => `
+                            <label style="display:flex;align-items:center;gap:4px;font-size:13px;white-space:nowrap;">
+                                <input type="checkbox" data-group-index="${i}" data-group-field="permissions" value="${cap}" ${g.permissions.includes(cap) ? 'checked' : ''}>
+                                ${esc(CAPABILITY_LABELS[cap] || cap)}
+                            </label>`).join('')}
+                    </div>
+                </td>
+                <td style="text-align:center;">${g.user_count || 0}</td>
+                <td style="text-align:right;">
+                    ${g.id === 'default-group' ? '' : `<button class="gd-btn-outline" data-admin-action="group-remove" data-index="${i}">删除</button>`}
+                </td>
+            </tr>
+        `).join('');
+
+        return `
+            <div class="gd-storage-container" style="max-width: 1180px;">
+                <div class="gd-card" style="padding:24px;margin-bottom:24px;">
+                    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:8px;">
+                        <div>
+                            <h3 style="margin:0 0 6px;font-size:16px;">用户组</h3>
+                            <p style="margin:0;color:#5f6368;font-size:14px;">
+                                组里的权限会被组内全部用户继承。需要单独给某人放开能力时，到“用户”页为该账号追加额外权限（只会在组权限上叠加，不会减少）。
+                            </p>
+                        </div>
+                        <button class="gd-btn-outline" data-admin-action="group-add">新建用户组</button>
+                    </div>
+
+                    <div class="gd-table-container" style="margin-top:16px;">
+                        <table class="gd-clean-table" style="width:100%;table-layout:fixed;">
+                            <colgroup>
+                                <col style="width:170px"><col style="width:190px"><col><col style="width:64px"><col style="width:76px">
+                            </colgroup>
+                            <thead>
+                                <tr>
+                                    <th>名称</th>
+                                    <th>说明</th>
+                                    <th>继承的权限</th>
+                                    <th style="text-align:center;">成员</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${rows || `<tr><td colspan="5" style="padding:24px;text-align:center;color:#5f6368;">还没有用户组。</td></tr>`}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div style="display:flex;align-items:center;gap:12px;margin-top:20px;flex-wrap:wrap;">
+                        <button class="gd-btn-primary" id="groups-save-btn" data-admin-action="group-save" ${state.groupsDirty ? '' : 'disabled'}>保存用户组</button>
+                        <span style="font-size:12px;color:#5f6368;">新用户默认加入“默认用户组”。删除组时，组内成员会回到默认组。</span>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
     function renderSettingsSection() {
         const cu = getCurrentUser();
         let savedPhoto = localStorage.getItem('fd_profile_photo');
@@ -2009,6 +2122,7 @@ const AdminPanel = (() => {
     function sectionTitle(section) {
         switch (normalizeSection(section)) {
             case 'users': return I18n.t("Manage Users");
+            case 'groups': return '用户组';
             case 'storage': return I18n.t("Storage");
             case 'activity': return I18n.t("Activity log");
             case 'security': return I18n.t("Security & access");
@@ -2029,6 +2143,8 @@ const AdminPanel = (() => {
             root.innerHTML = renderDashboardSection();
         } else if (state.section === 'users') {
             root.innerHTML = renderUsersSection();
+        } else if (state.section === 'groups') {
+            root.innerHTML = renderGroupsSection();
         } else if (state.section === 'storage') {
             root.innerHTML = renderStorageSection();
         } else if (state.section === 'activity') {
@@ -2606,12 +2722,18 @@ const AdminPanel = (() => {
                         Components.toast(I18n.t("Please fill valid name and e-mail"), 'error');
                         return;
                     }
+                    const groupId = String(document.getElementById('drawer-group')?.value || '').trim();
+                    const extraPermissions = Array.from(document.querySelectorAll('[data-drawer-extra]'))
+                        .filter((el) => el.checked)
+                        .map((el) => el.value);
                     await API.admin.updateUser(userId, {
                         username: name,
                         email,
                         role,
                         quota_bytes: Math.round(quotaGb * (1024 ** 3)),
                         email_2fa_enabled: email2fa,
+                        group_id: groupId || undefined,
+                        extra_permissions: extraPermissions,
                     }).catch((err) => {
                         Components.toast(err.message, 'error');
                         throw err;
@@ -2695,6 +2817,60 @@ const AdminPanel = (() => {
                     }
                     Components.toast(I18n.t("Quota updated for selected users"), 'success');
                     await load('users');
+                    return;
+                }
+
+                if (action === 'group-add') {
+                    state.groupDraft.push({ id: '', name: '', description: '', permissions: ['file.upload', 'folder.create'], user_count: 0 });
+                    state.groupsDirty = true;
+                    renderSection();
+                    return;
+                }
+
+                if (action === 'group-remove') {
+                    const idx = Number(btn.getAttribute('data-index'));
+                    const row = state.groupDraft[idx];
+                    if (!row) return;
+                    if (!row.id) {
+                        state.groupDraft.splice(idx, 1);
+                        state.groupsDirty = true;
+                        renderSection();
+                        return;
+                    }
+                    const ok = await Components.confirm('删除用户组', `删除“${row.name}”？组内 ${row.user_count || 0} 个用户会回到默认用户组。`, '删除');
+                    if (!ok) return;
+                    try {
+                        await API.admin.deleteGroup(row.id);
+                        Components.toast('用户组已删除', 'success');
+                        await load('groups');
+                    } catch (err) {
+                        Components.toast(err?.message || '删除失败', 'error');
+                    }
+                    return;
+                }
+
+                if (action === 'group-save') {
+                    const failures = [];
+                    for (const row of state.groupDraft) {
+                        const name = String(row.name || '').trim();
+                        if (!name) {
+                            failures.push('组名不能为空');
+                            continue;
+                        }
+                        const payload = {
+                            name,
+                            description: String(row.description || '').trim(),
+                            permissions: row.permissions || [],
+                        };
+                        try {
+                            if (row.id) await API.admin.updateGroup(row.id, payload);
+                            else await API.admin.createGroup(payload);
+                        } catch (err) {
+                            failures.push(`${name}: ${err?.message || '保存失败'}`);
+                        }
+                    }
+                    Components.toast(failures.length ? failures[0] : '用户组已保存', failures.length ? 'error' : 'success');
+                    await load('groups');
                     return;
                 }
 
@@ -3232,6 +3408,28 @@ const AdminPanel = (() => {
             sel.addEventListener('change', () => {
                 sel.dispatchEvent(new MouseEvent('click', { bubbles: true }));
             });
+        });
+
+        root.querySelectorAll('[data-group-index]').forEach((input) => {
+            const handler = () => {
+                const idx = Number(input.getAttribute('data-group-index'));
+                const field = input.getAttribute('data-group-field');
+                const row = state.groupDraft[idx];
+                if (!row) return;
+                if (field === 'permissions') {
+                    const set = new Set(row.permissions || []);
+                    if (input.checked) set.add(input.value);
+                    else set.delete(input.value);
+                    row.permissions = CAPABILITIES.filter((c) => set.has(c));
+                } else {
+                    row[field] = input.value;
+                }
+                state.groupsDirty = true;
+                const saveBtn = document.getElementById('groups-save-btn');
+                if (saveBtn) saveBtn.disabled = false;
+            };
+            input.addEventListener('input', handler);
+            input.addEventListener('change', handler);
         });
 
         root.querySelectorAll('[data-setting]').forEach((input) => {

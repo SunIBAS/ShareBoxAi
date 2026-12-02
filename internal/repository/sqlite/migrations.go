@@ -39,6 +39,7 @@ func runMigrations(db *sql.DB) error {
 		{16, migrationV16},
 		{17, migrationV17},
 		{18, migrationV18},
+		{19, migrationV19},
 	}
 
 	for _, m := range migrations {
@@ -480,4 +481,28 @@ CREATE INDEX IF NOT EXISTS idx_sessions_device ON sessions(user_id, device_id);
 
 const migrationV18 = `
 ALTER TABLE users ADD COLUMN login_approval_enabled INTEGER NOT NULL DEFAULT 0;
+`
+
+// migrationV19 introduces user groups: a group owns a permission profile, users
+// inherit the whole profile, and administrators can grant extra permissions per
+// user on top of it.
+const migrationV19 = `
+CREATE TABLE IF NOT EXISTS user_groups (
+    id          TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+    name        TEXT NOT NULL UNIQUE,
+    description TEXT NOT NULL DEFAULT '',
+    permissions TEXT NOT NULL DEFAULT '[]',
+    created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+INSERT OR IGNORE INTO user_groups (id, name, description, permissions)
+VALUES ('default-group', '默认用户组', '新用户默认加入该组，包含全部常用权限',
+        '["file.upload","folder.create","share.link","file.delete.permanent","mount.write"]');
+
+ALTER TABLE users ADD COLUMN group_id TEXT REFERENCES user_groups(id) ON DELETE SET NULL;
+ALTER TABLE users ADD COLUMN extra_permissions TEXT NOT NULL DEFAULT '[]';
+
+UPDATE users SET group_id = 'default-group' WHERE group_id IS NULL;
+CREATE INDEX IF NOT EXISTS idx_users_group ON users(group_id);
 `

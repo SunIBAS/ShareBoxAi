@@ -35,6 +35,17 @@ type UserRepository interface {
 	WipeAllDataExcept(ctx context.Context, keepUserID string) error
 }
 
+// GroupRepository defines data access for user groups (permission profiles).
+type GroupRepository interface {
+	Create(ctx context.Context, group *domain.UserGroup) error
+	GetByID(ctx context.Context, id string) (*domain.UserGroup, error)
+	GetByName(ctx context.Context, name string) (*domain.UserGroup, error)
+	Update(ctx context.Context, group *domain.UserGroup) error
+	Delete(ctx context.Context, id string) error
+	List(ctx context.Context) ([]domain.UserGroup, error)
+	CountUsers(ctx context.Context, groupID string) (int, error)
+}
+
 // EmailChangeRepository defines data access for email change tokens.
 type EmailChangeRepository interface {
 	Create(ctx context.Context, token *domain.EmailChangeToken) error

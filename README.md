@@ -29,7 +29,7 @@
 
 ### 它来自哪个项目
 
-本仓库是开源项目 **[abdullaabdullazade/freedrive](https://github.com/abdullaabdullazade/freedrive)**（MIT License）的修改版（fork），在其之上增加了「匿名共享目录」「首次启动创建管理员」「运行时配置文件」「默认中文界面」四项能力，其余功能保持上游实现。
+本仓库是开源项目 **[abdullaabdullazade/freedrive](https://github.com/abdullaabdullazade/freedrive)**（MIT License）的修改版（fork），在其之上增加了「匿名共享目录」「首次启动创建管理员」「运行时配置文件」「默认中文界面」「用户组与权限继承」五项能力，其余功能保持上游实现。
 
 上游是一个单文件 Go 自托管网盘：一个二进制内嵌 Web 前端与 SQLite，文件存本地磁盘，带管理后台、用户私有空间、加密上传、桌面同步客户端和 Android 客户端。
 
@@ -45,6 +45,7 @@
 | 安装时不要填管理员账号 | 空库启动后浏览器进入 `/setup`，第一个账号即管理员，安装脚本不再问密码 |
 | 挂载系统已有目录，而不是新建空间 | 填宿主路径（`D:\\共享资料`、`/srv/docs`），文件留在原处，不做复制 |
 | 用户体系控制「谁能看到哪些数据」 | 私有空间按 `owner_id` 隔离（上游原有）；每个挂载再叠加 `公开所有人 / 仅登录用户 / 指定用户` 三档可见范围 |
+| 用户组继承权限，管理员可给单个用户加权限 | 新增用户组（`user_groups`）与 5 项能力；生效权限 = 组权限 ∪ 用户额外权限，管理员角色隐含全部权限 |
 
 ### 改动清单（按文件）
 
@@ -60,6 +61,10 @@
 | `internal/api/handlers/system_handler.go` | 后台读取/保存运行时配置、重启服务、按路径保留挂载 ID |
 | `cmd/freedrive/web/public.html` | 匿名共享浏览页（未登录与已登录双模式） |
 | `cmd/freedrive/web/setup.html` | 首次启动创建管理员页 |
+| `internal/domain/group.go` | 用户组模型与 5 项能力定义（`file.upload`、`folder.create`、`share.link`、`file.delete.permanent`、`mount.write`）、权限归一化与合并规则、默认组 ID |
+| `internal/repository/sqlite/group_repo.go` | 用户组 CRUD；删除组时把成员迁回默认组 |
+| `internal/service/permissions.go` | 计算账号生效权限（组合组权限与用户额外权限） |
+| `internal/api/handlers/group_handler.go` | `/api/v1/admin/groups` 增删改查接口 |
 
 **修改**
 
@@ -70,9 +75,16 @@
 | `internal/api/router.go` | 新增 `/setup`、`/public` 页面路由，`/api/v1/setup/*`、`/api/v1/public/mounts/*`、`/api/v1/mounts/*`、`/api/v1/shared/download`、`/api/v1/admin/system/*` 接口路由 |
 | `internal/adminsettings/settings.go` | 新增 `ExplicitLanguage()` / 默认语言 `zh-CN`（原来默认英文） |
 | `internal/adminsettings/language_test.go` | 断言默认语言为 `zh-CN` |
+| `internal/repository/sqlite/migrations.go` | 迁移 V19：建 `user_groups`、插入含全部权限的「默认用户组」、`users` 增加 `group_id` / `extra_permissions` 并把已有用户归入默认组 |
+| `internal/repository/sqlite/user_repo.go` | 读写用户所属组与额外权限；新账号自动进入默认组 |
+| `internal/domain/user.go`、`internal/repository/interfaces.go` | 用户增加 `GroupID` / `GroupName` / `ExtraPermissions` / `Permissions` 字段；新增 `GroupRepository` 接口 |
+| `internal/api/middleware/auth.go` | 鉴权中间件解析生效权限，新增 `RequireCapability` 服务端强制校验 |
+| `internal/api/handlers/admin_handler.go`、`user_handler.go` | 建号/改号支持 `group_id` 与 `extra_permissions`；用户列表与 `/me` 返回组名与生效权限 |
+| `internal/api/router.go`、`cmd/freedrive/main.go` | 接入用户组仓储；上传、建文件夹、建分享链接、永久删除、写挂载前校验对应能力 |
 | `cmd/freedrive/web/index.html` | 登录页增加「公共共享目录」入口；侧边栏增加「公共共享」；管理后台增加「共享目录」导航 |
-| `cmd/freedrive/web/js/admin_panel.js` | 新增「共享目录」段：挂载表格、权限/可见范围/指定用户多选、端口与语言、保存并重启、复制公共链接、重启后等待服务恢复 |
-| `cmd/freedrive/web/js/api.js` | 新增 `systemConfig` / `saveSystemConfig` / `restartServer` |
+| `cmd/freedrive/web/js/admin_panel.js` | 新增「共享目录」段：挂载表格、权限/可见范围/指定用户多选、端口与语言、保存并重启、复制公共链接、重启后等待服务恢复；新增「用户组」段与用户抽屉里的组选择、额外权限勾选 |
+| `cmd/freedrive/web/js/api.js` | 新增 `systemConfig` / `saveSystemConfig` / `restartServer`；用户组 CRUD 与 `can()` 能力判断 |
+| `cmd/freedrive/web/js/app.js` | 按生效权限隐藏界面上无权使用的入口（上传、新建文件夹等） |
 | `cmd/freedrive/web/js/bootstrap.js` | 库为空（还没有任何账号）时自动跳到 `/setup` |
 | `cmd/freedrive/web/js/i18n.js` | 默认语言 `zh-CN` |
 | `scripts/install.sh` | systemd 安装不再询问管理员邮箱/密码，改为提示打开 `/setup`；写入 `FREEDRIVE_CONFIG` |
@@ -87,6 +99,40 @@
 - 匿名访客只能看到 `公开所有人` 的挂载；`仅登录用户` / `指定用户` 对匿名请求返回 **404**（不暴露目录是否存在）。
 - `指定用户` 不选任何账号时保存会被拒绝（400），避免出现「谁都看不到」的配置。
 - 用户私有空间隔离沿用上游：文件/文件夹带 `owner_id`，配额独立，共享只发生在显式授权上。
+- 能力校验在服务端路由中间件执行（`RequireCapability`），前端隐藏按钮只是体验优化，绕过界面直接调接口同样返回 `403 {"error":"permission denied: <capability>"}`。
+
+### 用户组与权限继承
+
+用户组是一份可复用的权限模板，用户默认继承所在组的**全部**权限；管理员还可以在用户身上额外勾选权限，实现「组内统一 + 个别人加开」。
+
+**5 项能力**（括号内为接口报错时出现的能力名）
+
+| 能力 | 允许的操作 |
+|---|---|
+| 上传文件 `file.upload` | 上传文件、创建断点续传会话 |
+| 新建文件夹 `folder.create` | 创建文件夹 |
+| 创建分享链接 `share.link` | 生成公开分享链接 |
+| 永久删除 `file.delete.permanent` | 彻底删除文件/文件夹（回收站清空等） |
+| 写入共享目录 `mount.write` | 在读写挂载目录里上传、建目录、删除 |
+
+**生效规则**
+
+1. `admin` 角色隐含全部 5 项能力，不受组限制。
+2. 普通用户：生效权限 = 所属组权限 ∪ 该用户的额外权限（只增不减，去重后按固定顺序返回）。
+3. 首次升级会由迁移 V19 自动创建「默认用户组」，它含全部 5 项权限，并把已有用户全部归入，因此升级后行为与之前一致。
+4. 新账号自动进入 `default-group`；删除某个组时，其成员自动迁回默认组，不会出现「无组」用户。
+5. 「默认用户组」不可删除；组里不认识的权限名保存时会被过滤掉。
+
+**使用方式**
+
+管理后台 → 用户组：新建组、勾选权限、查看成员数；用户列表的「用户组」列显示归属，点开用户抽屉可以改组，并额外勾选该用户独有的权限。
+
+**接口**
+
+- `GET /api/v1/admin/groups` → `{groups:[...], permissions:[...]}`
+- `POST /api/v1/admin/groups`、`PATCH /api/v1/admin/groups/{id}`、`DELETE /api/v1/admin/groups/{id}`
+- `POST /api/v1/admin/users`、`PATCH /api/v1/admin/users/{id}` 支持 `group_id` 与 `extra_permissions`
+- `GET /api/v1/me` 额外返回 `group_id`、`group_name`、`extra_permissions`、`permissions`（生效权限）
 
 ### 界面截图（本仓库实拍）
 
@@ -123,7 +169,7 @@ go build -trimpath -ldflags="-s -w" -o freedrive ./cmd/freedrive
 
 - 网盘核心（`internal/service`、`internal/repository`、`/files/*`、`/folders/*`、`/shares/*`、`/crypto/*`、2FA、版本、评论审批）逐行保留上游实现。
 - 桌面客户端（`desktop/`）与 Android 客户端（`mobile/`）没有改动，仍与上游服务器 API 兼容：本次新增的路由全部是新增，没有修改或删除任何已有接口的语义。
-- 数据库结构不变；挂载、端口、语言存于 `freedrive.json`，不写数据库。
+- 除用户组迁移（V19）外，数据库既有表结构不变；挂载、端口、语言存于 `freedrive.json`，不写数据库。
 
 ### 与上游同步
 

@@ -20,6 +20,17 @@ const API = (() => {
         return currentUser;
     }
 
+    // can() answers "may this account do X?". Administrators hold every
+    // capability; everyone else holds their group's permissions plus the extras
+    // an administrator granted to them.
+    function can(permission) {
+        const user = currentUser;
+        if (!user) return false;
+        if (String(user.role || '').toLowerCase() === 'admin') return true;
+        const list = Array.isArray(user.permissions) ? user.permissions : [];
+        return list.includes(permission);
+    }
+
     function isLoggedIn() {
         return Boolean(accessToken);
     }
@@ -464,6 +475,10 @@ const API = (() => {
         restoreBackup: (filename) => request('POST', '/admin/backup/restore', { filename }),
         deleteBackup: (filename) => request('DELETE', `/admin/backup/${encodeURIComponent(filename)}`),
         wipeAllData: () => request('POST', '/admin/danger/wipe', { confirm: 'WIPE' }),
+        groups: () => request('GET', '/admin/groups'),
+        createGroup: (data) => request('POST', '/admin/groups', data),
+        updateGroup: (id, data) => request('PATCH', `/admin/groups/${id}`, data),
+        deleteGroup: (id) => request('DELETE', `/admin/groups/${id}`),
         systemConfig: () => request('GET', '/admin/system/config'),
         saveSystemConfig: (data) => request('POST', '/admin/system/config', data),
         restartServer: () => request('POST', '/admin/system/restart'),
@@ -515,6 +530,7 @@ const API = (() => {
         trash,
         shares,
         comments,
+        can,
         admin,
         activity,
         search,

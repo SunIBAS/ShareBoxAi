@@ -22,6 +22,7 @@ type UserHandler struct {
 	fileRepo        repository.FileRepository
 	emailChangeRepo repository.EmailChangeRepository
 	authService     *service.AuthService
+	groupRepo       repository.GroupRepository
 }
 
 // NewUserHandler creates a new user handler.
@@ -30,12 +31,14 @@ func NewUserHandler(
 	fileRepo repository.FileRepository,
 	emailChangeRepo repository.EmailChangeRepository,
 	authService *service.AuthService,
+	groupRepo repository.GroupRepository,
 ) *UserHandler {
 	return &UserHandler{
 		userRepo:        userRepo,
 		fileRepo:        fileRepo,
 		emailChangeRepo: emailChangeRepo,
 		authService:     authService,
+		groupRepo:       groupRepo,
 	}
 }
 
@@ -54,6 +57,7 @@ func (h *UserHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	}
 
 	user.TwoFactorRequired = adminsettings.Require2FA()
+	service.EffectiveCapabilities(r.Context(), user, h.groupRepo)
 	writeJSON(w, http.StatusOK, user)
 }
 
@@ -131,6 +135,7 @@ func (h *UserHandler) UpdateMe(w http.ResponseWriter, r *http.Request) {
 	}
 
 	user.TwoFactorRequired = adminsettings.Require2FA()
+	service.EffectiveCapabilities(r.Context(), user, h.groupRepo)
 	writeJSON(w, http.StatusOK, user)
 }
 

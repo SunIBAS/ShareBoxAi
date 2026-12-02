@@ -25,6 +25,14 @@ type User struct {
 	Email2FAEnabled   bool       `json:"email_2fa_enabled"`
 	LoginApprovalEnabled bool     `json:"login_approval_enabled"`
 	TotpEnabled       bool       `json:"totp_enabled"`
+	// GroupID is the user group whose permissions this account inherits.
+	GroupID string `json:"group_id,omitempty"`
+	// GroupName is filled in for listings and /me (not a users column).
+	GroupName string `json:"group_name,omitempty" db:"-"`
+	// ExtraPermissions are granted by an administrator on top of the group.
+	ExtraPermissions []string `json:"extra_permissions"`
+	// Permissions is the effective set (group + extra, or all for admins).
+	Permissions []string `json:"permissions" db:"-"`
 	TotpSecret        string     `json:"-"`
 	TotpEnrolledAt    *time.Time `json:"totp_enrolled_at,omitempty"`
 	TwoFactorRequired bool       `json:"two_factor_required,omitempty" db:"-"`

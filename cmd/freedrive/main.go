@@ -59,6 +59,7 @@ func main() {
 	}
 
 	userRepo := sqlite.NewUserRepo(db)
+	groupRepo := sqlite.NewGroupRepo(db)
 	fileRepo := sqlite.NewFileRepo(db)
 	folderRepo := sqlite.NewFolderRepo(db)
 	computerRepo := sqlite.NewComputerRepo(db)
@@ -133,6 +134,7 @@ func main() {
 		clientMutationRepo,
 		sqlite.NewUploadSessionRepo(db),
 		loginApprovalService,
+		groupRepo,
 	)
 
 	server := &http.Server{

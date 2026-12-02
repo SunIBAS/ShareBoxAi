@@ -6,21 +6,25 @@ import (
 	"strings"
 
 	"github.com/abdullaabdullazade/freedrive/internal/domain"
+	"github.com/abdullaabdullazade/freedrive/internal/repository"
 	"github.com/abdullaabdullazade/freedrive/internal/service"
 )
 
 type contextKey string
 
 const (
-	UserIDKey    contextKey = "user_id"
-	UserRoleKey  contextKey = "user_role"
+	UserIDKey       contextKey = "user_id"
+	UserRoleKey     contextKey = "user_role"
+	CapabilitiesKey  contextKey = "user_permissions"
 	UserEmailKey contextKey = "user_email"
 	UsernameKey  contextKey = "username"
 	SessionIDKey contextKey = "session_id"
 )
 
-// Auth returns middleware that validates JWT tokens and active sessions.
-func Auth(authService *service.AuthService) func(next http.Handler) http.Handler {
+// Auth returns middleware that validates JWT tokens and active sessions. The
+// resolved effective permissions (group permissions plus per-user extras) are
+// attached to the request context so handlers can enforce them.
+func Auth(authService *service.AuthService, groups repository.GroupRepository) func(next http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			header := r.Header.Get("Authorization")
@@ -55,8 +59,11 @@ func Auth(authService *service.AuthService) func(next http.Handler) http.Handler
 				})
 			}
 
+			permissions := service.EffectiveCapabilities(r.Context(), user, groups)
+
 			ctx := context.WithValue(r.Context(), UserIDKey, user.ID)
 			ctx = context.WithValue(ctx, UserRoleKey, user.Role)
+			ctx = context.WithValue(ctx, CapabilitiesKey, permissions)
 			ctx = context.WithValue(ctx, UserEmailKey, user.Email)
 			ctx = context.WithValue(ctx, UsernameKey, user.Username)
 			ctx = context.WithValue(ctx, SessionIDKey, claims.SessionID)
@@ -92,6 +99,34 @@ func GetUserRole(ctx context.Context) domain.Role {
 		return v
 	}
 	return ""
+}
+
+// GetPermissions returns the effective permissions resolved for the request.
+func GetCapabilities(ctx context.Context) []string {
+	if v, ok := ctx.Value(CapabilitiesKey).([]string); ok {
+		return v
+	}
+	return nil
+}
+
+// HasPermission reports whether the request's account holds perm.
+func HasCapability(ctx context.Context, perm domain.Capability) bool {
+	return domain.HasCapability(GetCapabilities(ctx), perm)
+}
+
+// RequirePermission rejects requests whose account lacks perm.
+func RequireCapability(perm domain.Capability) func(next http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if !HasCapability(r.Context(), perm) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusForbidden)
+				w.Write([]byte(`{"error":"permission denied: ` + string(perm) + `"}`))
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }
 
 // GetSessionID extracts the session ID from the request context.

@@ -3,7 +3,9 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/abdullaabdullazade/freedrive/internal/domain"
@@ -45,12 +47,19 @@ func (r *UserRepo) Create(ctx context.Context, user *domain.User) error {
 	if user.LoginApprovalEnabled {
 		loginApproval = 1
 	}
+	groupID := strings.TrimSpace(user.GroupID)
+	if groupID == "" {
+		// New accounts join the default group unless the caller picked one.
+		groupID = domain.DefaultGroupID
+	}
+	user.GroupID = groupID
 	_, err := r.writer.ExecContext(ctx,
-		`INSERT INTO users (id, email, username, password_hash, role, quota_bytes, used_bytes, avatar_url, suspended, email_2fa_enabled, login_approval_enabled, totp_secret, totp_enabled, totp_enrolled_at, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO users (id, email, username, password_hash, role, quota_bytes, used_bytes, avatar_url, suspended, email_2fa_enabled, login_approval_enabled, totp_secret, totp_enabled, totp_enrolled_at, group_id, extra_permissions, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		user.ID, user.Email, user.Username, user.PasswordHash, user.Role,
 		user.QuotaBytes, user.UsedBytes, user.AvatarURL, suspended, email2fa, loginApproval,
 		nullIfEmpty(user.TotpSecret), totpEnabled, user.TotpEnrolledAt,
+		nullIfEmpty(groupID), encodePermissions(user.ExtraPermissions),
 		user.CreatedAt, user.UpdatedAt,
 	)
 	if err != nil {
@@ -66,6 +75,39 @@ func nullIfEmpty(s string) interface{} {
 	return s
 }
 
+// userColumns is the shared SELECT list for the users table.
+const userColumns = `id, email, username, password_hash, role, quota_bytes, used_bytes, avatar_url, suspended,
+	        email_2fa_enabled, login_approval_enabled, totp_secret, totp_enabled, totp_enrolled_at,
+	        group_id, extra_permissions, created_at, updated_at, last_login_at`
+
+func encodePermissions(list []string) string {
+	normalized := domain.NormalizeCapabilities(list)
+	if normalized == nil {
+		return "[]"
+	}
+	raw, err := json.Marshal(normalized)
+	if err != nil {
+		return "[]"
+	}
+	return string(raw)
+}
+
+func decodePermissions(raw string) []string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return []string{}
+	}
+	var list []string
+	if err := json.Unmarshal([]byte(raw), &list); err != nil {
+		return []string{}
+	}
+	normalized := domain.NormalizeCapabilities(list)
+	if normalized == nil {
+		return []string{}
+	}
+	return normalized
+}
+
 func scanUser(row interface {
 	Scan(dest ...interface{}) error
 }) (*domain.User, error) {
@@ -73,13 +115,20 @@ func scanUser(row interface {
 	var suspended, email2fa, loginApproval, totpEnabled int
 	var totpSecret sql.NullString
 	var totpEnrolledAt sql.NullTime
+	var groupID sql.NullString
+	var extraPermissions string
 	err := row.Scan(&user.ID, &user.Email, &user.Username, &user.PasswordHash, &user.Role,
 		&user.QuotaBytes, &user.UsedBytes, &user.AvatarURL, &suspended, &email2fa, &loginApproval,
 		&totpSecret, &totpEnabled, &totpEnrolledAt,
+		&groupID, &extraPermissions,
 		&user.CreatedAt, &user.UpdatedAt, &user.LastLoginAt)
 	if err != nil {
 		return nil, err
 	}
+	if groupID.Valid {
+		user.GroupID = groupID.String
+	}
+	user.ExtraPermissions = decodePermissions(extraPermissions)
 	user.Suspended = suspended != 0
 	user.Email2FAEnabled = email2fa != 0
 	user.LoginApprovalEnabled = loginApproval != 0
@@ -96,9 +145,7 @@ func scanUser(row interface {
 
 func (r *UserRepo) GetByID(ctx context.Context, id string) (*domain.User, error) {
 	row := r.reader.QueryRowContext(ctx,
-		`SELECT id, email, username, password_hash, role, quota_bytes, used_bytes, avatar_url, suspended, email_2fa_enabled,
-		        login_approval_enabled, totp_secret, totp_enabled, totp_enrolled_at, created_at, updated_at, last_login_at
-		 FROM users WHERE id = ?`, id,
+		`SELECT `+userColumns+` FROM users WHERE id = ?`, id,
 	)
 	user, err := scanUser(row)
 	if err == sql.ErrNoRows {
@@ -112,9 +159,7 @@ func (r *UserRepo) GetByID(ctx context.Context, id string) (*domain.User, error)
 
 func (r *UserRepo) GetByEmail(ctx context.Context, email string) (*domain.User, error) {
 	row := r.reader.QueryRowContext(ctx,
-		`SELECT id, email, username, password_hash, role, quota_bytes, used_bytes, avatar_url, suspended, email_2fa_enabled,
-		        login_approval_enabled, totp_secret, totp_enabled, totp_enrolled_at, created_at, updated_at, last_login_at
-		 FROM users WHERE email = ? COLLATE NOCASE`, email,
+		`SELECT `+userColumns+` FROM users WHERE email = ? COLLATE NOCASE`, email,
 	)
 	user, err := scanUser(row)
 	if err == sql.ErrNoRows {
@@ -146,11 +191,13 @@ func (r *UserRepo) Update(ctx context.Context, user *domain.User) error {
 	}
 	_, err := r.writer.ExecContext(ctx,
 		`UPDATE users SET email=?, username=?, password_hash=?, role=?, quota_bytes=?, used_bytes=?, avatar_url=?, suspended=?,
-		 email_2fa_enabled=?, login_approval_enabled=?, totp_secret=?, totp_enabled=?, totp_enrolled_at=?, updated_at=?, last_login_at=?
+		 email_2fa_enabled=?, login_approval_enabled=?, totp_secret=?, totp_enabled=?, totp_enrolled_at=?,
+		 group_id=?, extra_permissions=?, updated_at=?, last_login_at=?
 		 WHERE id=?`,
 		user.Email, user.Username, user.PasswordHash, user.Role,
 		user.QuotaBytes, user.UsedBytes, user.AvatarURL, suspended, email2fa, loginApproval,
 		nullIfEmpty(user.TotpSecret), totpEnabled, user.TotpEnrolledAt,
+		nullIfEmpty(user.GroupID), encodePermissions(user.ExtraPermissions),
 		user.UpdatedAt, user.LastLoginAt, user.ID,
 	)
 	if err != nil {
@@ -212,9 +259,7 @@ func (r *UserRepo) Delete(ctx context.Context, id string) error {
 
 func (r *UserRepo) List(ctx context.Context) ([]domain.User, error) {
 	rows, err := r.reader.QueryContext(ctx,
-		`SELECT id, email, username, password_hash, role, quota_bytes, used_bytes, avatar_url, suspended, email_2fa_enabled,
-		        login_approval_enabled, totp_secret, totp_enabled, totp_enrolled_at, created_at, updated_at, last_login_at
-		 FROM users ORDER BY created_at DESC`,
+		`SELECT `+userColumns+` FROM users ORDER BY created_at DESC`,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("list users: %w", err)

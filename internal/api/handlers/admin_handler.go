@@ -77,6 +77,7 @@ type AdminHandler struct {
 	authService          *service.AuthService
 	passwordResetService *service.PasswordResetService
 	diskStorage          *storage.DiskStorage
+	groupRepo            repository.GroupRepository
 	dataDir              string
 }
 
@@ -89,6 +90,7 @@ func NewAdminHandler(
 	authService *service.AuthService,
 	passwordResetService *service.PasswordResetService,
 	diskStorage *storage.DiskStorage,
+	groupRepo repository.GroupRepository,
 	dataDir string,
 ) *AdminHandler {
 	if dataDir != "" {
@@ -105,7 +107,31 @@ func NewAdminHandler(
 		authService:          authService,
 		passwordResetService: passwordResetService,
 		diskStorage:          diskStorage,
+		groupRepo:            groupRepo,
 		dataDir:              dataDir,
+	}
+}
+
+// annotateGroups fills group name and effective permissions for API responses.
+func (h *AdminHandler) annotateGroups(r *http.Request, users []domain.User) {
+	if h.groupRepo == nil {
+		return
+	}
+	groups, err := h.groupRepo.List(r.Context())
+	if err != nil {
+		return
+	}
+	byID := make(map[string]domain.UserGroup, len(groups))
+	for _, g := range groups {
+		byID[g.ID] = g
+	}
+	for i := range users {
+		var groupPerms []string
+		if g, ok := byID[users[i].GroupID]; ok {
+			users[i].GroupName = g.Name
+			groupPerms = g.Permissions
+		}
+		users[i].Permissions = domain.ResolveCapabilities(users[i].Role, groupPerms, users[i].ExtraPermissions)
 	}
 }
 
@@ -116,16 +142,19 @@ func (h *AdminHandler) ListUsers(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "failed to list users", http.StatusInternalServerError)
 		return
 	}
+	h.annotateGroups(r, users)
 	writeJSON(w, http.StatusOK, map[string]interface{}{"users": users})
 }
 
 // CreateUser handles POST /api/v1/admin/users
 func (h *AdminHandler) CreateUser(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Email    string `json:"email"`
-		Username string `json:"username"`
-		Password string `json:"password"`
-		Role     string `json:"role"`
+		Email            string   `json:"email"`
+		Username         string   `json:"username"`
+		Password         string   `json:"password"`
+		Role             string   `json:"role"`
+		GroupID          string   `json:"group_id"`
+		ExtraPermissions []string `json:"extra_permissions"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, "invalid request body", http.StatusBadRequest)
@@ -138,13 +167,29 @@ func (h *AdminHandler) CreateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Update role if specified
-	if req.Role != "" && req.Role != "user" {
-		user.Role = domain.Role(req.Role)
-		_ = h.userRepo.Update(r.Context(), user)
+	if groupID := strings.TrimSpace(req.GroupID); groupID != "" {
+		if h.groupRepo != nil {
+			group, err := h.groupRepo.GetByID(r.Context(), groupID)
+			if err != nil || group == nil {
+				writeError(w, "user group not found", http.StatusBadRequest)
+				return
+			}
+		}
+		user.GroupID = groupID
+	}
+	if req.ExtraPermissions != nil {
+		user.ExtraPermissions = domain.NormalizeCapabilities(req.ExtraPermissions)
 	}
 
-	writeJSON(w, http.StatusCreated, user)
+	// Update role (and the group assignment chosen above) if needed.
+	if req.Role != "" && req.Role != "user" {
+		user.Role = domain.Role(req.Role)
+	}
+	_ = h.userRepo.Update(r.Context(), user)
+	users := []domain.User{*user}
+	h.annotateGroups(r, users)
+
+	writeJSON(w, http.StatusCreated, users[0])
 }
 
 // UpdateUser handles PATCH /api/v1/admin/users/{id}
@@ -158,12 +203,14 @@ func (h *AdminHandler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		Role              *string `json:"role"`
-		QuotaBytes        *int64  `json:"quota_bytes"`
-		Username          *string `json:"username"`
-		Email             *string `json:"email"`
-		Suspended         *bool   `json:"suspended"`
-		Email2FAEnabled   *bool   `json:"email_2fa_enabled"`
+		Role              *string   `json:"role"`
+		QuotaBytes        *int64    `json:"quota_bytes"`
+		Username          *string   `json:"username"`
+		Email             *string   `json:"email"`
+		Suspended         *bool     `json:"suspended"`
+		Email2FAEnabled   *bool     `json:"email_2fa_enabled"`
+		GroupID           *string   `json:"group_id"`
+		ExtraPermissions  *[]string `json:"extra_permissions"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, "invalid request body", http.StatusBadRequest)
@@ -210,12 +257,32 @@ func (h *AdminHandler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 		user.Email2FAEnabled = *req.Email2FAEnabled
 	}
 
+	if req.GroupID != nil {
+		groupID := strings.TrimSpace(*req.GroupID)
+		if groupID == "" {
+			groupID = domain.DefaultGroupID
+		}
+		if h.groupRepo != nil {
+			group, err := h.groupRepo.GetByID(r.Context(), groupID)
+			if err != nil || group == nil {
+				writeError(w, "user group not found", http.StatusBadRequest)
+				return
+			}
+		}
+		user.GroupID = groupID
+	}
+	if req.ExtraPermissions != nil {
+		user.ExtraPermissions = domain.NormalizeCapabilities(*req.ExtraPermissions)
+	}
+
 	if err := h.userRepo.Update(r.Context(), user); err != nil {
 		writeError(w, "failed to update user", http.StatusInternalServerError)
 		return
 	}
 
-	writeJSON(w, http.StatusOK, user)
+	users := []domain.User{*user}
+	h.annotateGroups(r, users)
+	writeJSON(w, http.StatusOK, users[0])
 }
 
 // Send2FAReminder handles POST /api/v1/admin/users/send-2fa-reminder

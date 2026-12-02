@@ -11,6 +11,7 @@ import (
 
 	"github.com/abdullaabdullazade/freedrive/internal/api/handlers"
 	"github.com/abdullaabdullazade/freedrive/internal/api/middleware"
+	"github.com/abdullaabdullazade/freedrive/internal/domain"
 	"github.com/abdullaabdullazade/freedrive/internal/repository"
 	"github.com/abdullaabdullazade/freedrive/internal/repository/sqlite"
 	"github.com/abdullaabdullazade/freedrive/internal/service"
@@ -45,6 +46,7 @@ func NewRouter(
 	clientMutationRepo repository.ClientMutationRepository,
 	uploadSessionRepo repository.UploadSessionRepository,
 	loginApprovalService *service.LoginApprovalService,
+	groupRepo repository.GroupRepository,
 ) http.Handler {
 	r := chi.NewRouter()
 
@@ -87,8 +89,9 @@ func NewRouter(
 	computerHandler := handlers.NewComputerHandler(computerService, folderService, syncFeedService)
 	shareHandler := handlers.NewShareHandler(shareService, fileRepo, userRepo, diskStorage)
 	commentHandler := handlers.NewCommentHandler(commentRepo, accessService, userRepo)
-	adminHandler := handlers.NewAdminHandler(userRepo, fileRepo, folderRepo, activityRepo, authService, passwordResetService, diskStorage, dataDir)
-	userHandler := handlers.NewUserHandler(userRepo, fileRepo, emailChangeRepo, authService)
+	adminHandler := handlers.NewAdminHandler(userRepo, fileRepo, folderRepo, activityRepo, authService, passwordResetService, diskStorage, groupRepo, dataDir)
+	userHandler := handlers.NewUserHandler(userRepo, fileRepo, emailChangeRepo, authService, groupRepo)
+	groupHandler := handlers.NewGroupHandler(groupRepo, userRepo)
 	searchHandler := handlers.NewSearchHandler(searchRepo)
 	approvalHandler := handlers.NewApprovalHandler(approvalRepo, userRepo, accessService)
 	cryptoHandler := handlers.NewCryptoHandler(cryptoService)
@@ -133,7 +136,7 @@ func NewRouter(
 		r.Get("/shared/download", userMountHandler.TicketDownload)
 
 		r.Group(func(r chi.Router) {
-			r.Use(middleware.Auth(authService))
+			r.Use(middleware.Auth(authService, groupRepo))
 
 			r.Get("/auth/sessions", sessionHandler.List)
 			r.Delete("/auth/sessions/{id}", sessionHandler.Revoke)
@@ -147,9 +150,9 @@ func NewRouter(
 			r.Get("/mounts/{id}/list", userMountHandler.List)
 			r.Get("/mounts/{id}/download", userMountHandler.Download)
 			r.Post("/mounts/{id}/ticket", userMountHandler.Ticket)
-			r.Post("/mounts/{id}/upload", userMountHandler.Upload)
-			r.Post("/mounts/{id}/mkdir", userMountHandler.Mkdir)
-			r.Post("/mounts/{id}/delete", userMountHandler.Delete)
+			r.With(middleware.RequireCapability(domain.CapMountWrite)).Post("/mounts/{id}/upload", userMountHandler.Upload)
+			r.With(middleware.RequireCapability(domain.CapMountWrite)).Post("/mounts/{id}/mkdir", userMountHandler.Mkdir)
+			r.With(middleware.RequireCapability(domain.CapMountWrite)).Post("/mounts/{id}/delete", userMountHandler.Delete)
 
 			r.Get("/me", userHandler.GetMe)
 			r.Patch("/me", userHandler.UpdateMe)
@@ -175,21 +178,21 @@ func NewRouter(
 				r.Patch("/users/{id}", shareHandler.UpdateUserShare)
 				r.Delete("/users/{id}", shareHandler.DeleteUserShare)
 				r.Get("/links", shareHandler.ListLinks)
-				r.Post("/links", shareHandler.CreateLink)
+				r.With(middleware.RequireCapability(domain.CapShareLink)).Post("/links", shareHandler.CreateLink)
 				r.Delete("/links/{id}", shareHandler.DeleteLink)
 			})
 
 			r.Post("/trash/empty", fileHandler.EmptyTrash)
 
 			r.Route("/uploads/sessions", func(r chi.Router) {
-				r.Post("/", uploadHandler.CreateSession)
+				r.With(middleware.RequireCapability(domain.CapFileUpload)).Post("/", uploadHandler.CreateSession)
 				r.Get("/{id}", uploadHandler.GetSession)
 				r.Put("/{id}", uploadHandler.PutChunk)
 				r.Delete("/{id}", uploadHandler.AbortSession)
 			})
 
 			r.Route("/files", func(r chi.Router) {
-				r.Post("/upload", fileHandler.Upload)
+				r.With(middleware.RequireCapability(domain.CapFileUpload)).Post("/upload", fileHandler.Upload)
 				r.Get("/", fileHandler.List)
 				r.Get("/trash", fileHandler.Trash)
 				r.Get("/{id}", fileHandler.Get)
@@ -202,7 +205,7 @@ func NewRouter(
 				r.Post("/{id}/content", fileHandler.UpdateContent)
 				r.Delete("/{id}", fileHandler.Delete)
 				r.Post("/{id}/restore", fileHandler.Restore)
-				r.Delete("/{id}/permanent", fileHandler.PermanentDelete)
+				r.With(middleware.RequireCapability(domain.CapPermanentDelete)).Delete("/{id}/permanent", fileHandler.PermanentDelete)
 				r.Get("/{id}/versions", fileHandler.GetVersions)
 				r.Post("/{id}/versions/{version}/restore", fileHandler.RestoreVersion)
 				r.Get("/{id}/encryption-key", cryptoHandler.GetFileEncryptionKey)
@@ -210,7 +213,7 @@ func NewRouter(
 			})
 
 			r.Route("/folders", func(r chi.Router) {
-				r.Post("/", folderHandler.Create)
+				r.With(middleware.RequireCapability(domain.CapFolderCreate)).Post("/", folderHandler.Create)
 				r.Get("/root", folderHandler.GetRoot)
 				r.Get("/all", folderHandler.ListAll)
 				r.Get("/trash", folderHandler.Trash)
@@ -218,7 +221,7 @@ func NewRouter(
 				r.Patch("/{id}", folderHandler.Update)
 				r.Delete("/{id}", folderHandler.Delete)
 				r.Post("/{id}/restore", folderHandler.Restore)
-				r.Delete("/{id}/permanent", folderHandler.PermanentDelete)
+				r.With(middleware.RequireCapability(domain.CapPermanentDelete)).Delete("/{id}/permanent", folderHandler.PermanentDelete)
 				r.Get("/{id}/breadcrumb", folderHandler.GetBreadcrumb)
 			})
 
@@ -277,6 +280,11 @@ func NewRouter(
 				r.Get("/storage/duplicates", adminHandler.ListDuplicates)
 				r.Post("/storage/duplicates/purge", adminHandler.PurgeDuplicates)
 				r.Post("/danger/wipe", adminHandler.WipeAllData)
+
+				r.Get("/groups", groupHandler.List)
+				r.Post("/groups", groupHandler.Create)
+				r.Patch("/groups/{id}", groupHandler.Update)
+				r.Delete("/groups/{id}", groupHandler.Delete)
 
 				r.Get("/system/config", systemHandler.GetConfig)
 				r.Post("/system/config", systemHandler.SaveConfig)
