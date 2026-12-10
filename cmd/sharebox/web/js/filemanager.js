@@ -1412,7 +1412,7 @@ const FileManager = (() => {
                     id: c.root_folder_id,
                     owner_id: c.owner_id,
                     name: c.name || c.hostname || I18n.t("Computer"),
-                    mime_type: 'application/x-freedrive-computer',
+                    mime_type: 'application/x-sharebox-computer',
                     updated_at: c.last_seen_at || c.updated_at || c.created_at,
                     created_at: c.created_at,
                     computer_id: c.id,
@@ -1518,7 +1518,7 @@ const FileManager = (() => {
             filteredFiles = flt.files;
 
             renderHomeItems(filteredFiles, homeSuggestedFolders);
-            setBreadcrumbText(I18n.t("Welcome to FreeDrive"));
+            setBreadcrumbText(I18n.t("Welcome to ShareBox"));
             await renderHomeWarning();
         } catch {
             Components.toast(I18n.t("Failed to load Home"), 'error');
@@ -3960,7 +3960,7 @@ const FileManager = (() => {
         const name = data.name || I18n.t("this device");
         const ok = await Components.confirm(
             I18n.t("Remove device?"),
-            I18n.t("Remove \"{0}\" and all synced files from FreeDrive? This cannot be undone.", { 0: name }),
+            I18n.t("Remove \"{0}\" and all synced files from ShareBox? This cannot be undone.", { 0: name }),
             I18n.t("Remove device"),
         );
         if (!ok) return;
@@ -4629,7 +4629,7 @@ const FileManager = (() => {
             if (!devices.length) return;
             const ok = await Components.confirm(
                 I18n.t("Remove devices?"),
-                I18n.t("Remove {0} device(s) and all synced files from FreeDrive? This cannot be undone.", { 0: devices.length }),
+                I18n.t("Remove {0} device(s) and all synced files from ShareBox? This cannot be undone.", { 0: devices.length }),
                 I18n.t("Remove devices"),
             );
             if (!ok) return;
@@ -5575,25 +5575,25 @@ const FileManager = (() => {
         };
 
         if (group === 'image') {
-            addApp('image', I18n.t("FreeDrive Photos"), I18n.t("View and edit the image"), 'photo', () => openImageEditor(file), true);
+            addApp('image', I18n.t("ShareBox Photos"), I18n.t("View and edit the image"), 'photo', () => openImageEditor(file), true);
         } else if (isJsonMimeOrName(file.mime_type, file.name)) {
-            addApp('json', I18n.t("FreeDrive JSON Viewer"), I18n.t("Structured JSON editor"), 'data_object', () => openJsonViewer(file), true);
-            addApp('text', I18n.t("FreeDrive Text Editor"), I18n.t("Open as plain text"), 'description', () => openTextEditor(file));
+            addApp('json', I18n.t("ShareBox JSON Viewer"), I18n.t("Structured JSON editor"), 'data_object', () => openJsonViewer(file), true);
+            addApp('text', I18n.t("ShareBox Text Editor"), I18n.t("Open as plain text"), 'description', () => openTextEditor(file));
         } else if (group === 'text' || file.mime_type === 'text/markdown') {
-            addApp('text', I18n.t("FreeDrive Docs"), I18n.t("Edit text and documents"), 'description', () => openTextEditor(file), true);
+            addApp('text', I18n.t("ShareBox Docs"), I18n.t("Edit text and documents"), 'description', () => openTextEditor(file), true);
         } else if (group === 'pdf') {
-            addApp('pdf', I18n.t("FreeDrive PDF Viewer"), I18n.t("Read the PDF document"), 'picture_as_pdf', () => openPdfViewer(file), true);
+            addApp('pdf', I18n.t("ShareBox PDF Viewer"), I18n.t("Read the PDF document"), 'picture_as_pdf', () => openPdfViewer(file), true);
         } else if (group === 'video') {
-            addApp('video', I18n.t("FreeDrive Video Player"), I18n.t("Play the video"), 'movie', () => openVideoPlayer(file), true);
+            addApp('video', I18n.t("ShareBox Video Player"), I18n.t("Play the video"), 'movie', () => openVideoPlayer(file), true);
         } else if (group === 'audio') {
-            addApp('audio', I18n.t("FreeDrive Audio Player"), I18n.t("Play the audio file"), 'music_note', () => openAudioPlayer(file), true);
+            addApp('audio', I18n.t("ShareBox Audio Player"), I18n.t("Play the audio file"), 'music_note', () => openAudioPlayer(file), true);
         } else if (group === 'sheet') {
-            addApp('sheet', I18n.t("FreeDrive Sheets"), I18n.t("View and edit the spreadsheet"), 'table_chart', () => openSheetViewer(file), true);
+            addApp('sheet', I18n.t("ShareBox Sheets"), I18n.t("View and edit the spreadsheet"), 'table_chart', () => openSheetViewer(file), true);
         } else if (OFFICE_EXTS.has(getFileExtension(file.name))) {
-            addApp('office', I18n.t("FreeDrive Office Viewer"), I18n.t("Preview Word and PowerPoint documents"), 'description', () => openOfficeViewer(file), true);
+            addApp('office', I18n.t("ShareBox Office Viewer"), I18n.t("Preview Word and PowerPoint documents"), 'description', () => openOfficeViewer(file), true);
             addApp('download', I18n.t("Download"), I18n.t("Download and open on this device"), 'download', () => downloadFile(file));
         } else if (ZIP_EXTS.has(getFileExtension(file.name))) {
-            addApp('archive', I18n.t("FreeDrive Archive Viewer"), I18n.t("Browse and preview files inside the ZIP"), 'folder_zip', () => openArchiveViewer(file), true);
+            addApp('archive', I18n.t("ShareBox Archive Viewer"), I18n.t("Browse and preview files inside the ZIP"), 'folder_zip', () => openArchiveViewer(file), true);
             addApp('download', I18n.t("Download"), I18n.t("Download and open on this device"), 'download', () => downloadFile(file));
         }
 
@@ -6061,11 +6061,11 @@ const FileManager = (() => {
     async function uploadEncryptedBlob(blob, fileName, mimeType, folderId) {
         const cryptoModule = window.CryptoModule;
         if (!window.CryptoSync?.requireReadyForUpload) {
-            throw new Error('Encryption key sync is unavailable. Reload FreeDrive and sign in again.');
+            throw new Error('Encryption key sync is unavailable. Reload ShareBox and sign in again.');
         }
         CryptoSync.requireReadyForUpload();
         const canEncrypt = Boolean(cryptoModule?.canEncrypt?.() && cryptoModule?.generateKey);
-        if (!canEncrypt) throw new Error('Secure browser encryption is unavailable. Use HTTPS or the FreeDrive desktop app.');
+        if (!canEncrypt) throw new Error('Secure browser encryption is unavailable. Use HTTPS or the ShareBox desktop app.');
 
         let key = null;
         let payload;
@@ -6133,11 +6133,11 @@ const FileManager = (() => {
 
         const cryptoModule = window.CryptoModule;
         if (!window.CryptoSync?.requireReadyForUpload) {
-            throw new Error('Encryption key sync is unavailable. Reload FreeDrive and sign in again.');
+            throw new Error('Encryption key sync is unavailable. Reload ShareBox and sign in again.');
         }
         CryptoSync.requireReadyForUpload();
         const canEncrypt = Boolean(cryptoModule?.canEncrypt?.() && cryptoModule?.generateKey);
-        if (!canEncrypt) throw new Error('Secure browser encryption is unavailable. Use HTTPS or the FreeDrive desktop app.');
+        if (!canEncrypt) throw new Error('Secure browser encryption is unavailable. Use HTTPS or the ShareBox desktop app.');
 
         let key = null;
         let payload;

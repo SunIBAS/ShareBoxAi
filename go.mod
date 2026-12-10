@@ -1,4 +1,4 @@
-module github.com/abdullaabdullazade/freedrive
+module github.com/SunIBAS/file_driver_ai
 
 go 1.25.13
 

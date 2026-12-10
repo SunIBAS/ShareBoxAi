@@ -1,5 +1,5 @@
 // ========================================
-// FreeDrive — E2E Key Sync (account UEK + server)
+// ShareBox — E2E Key Sync (account UEK + server)
 // ========================================
 
 var CryptoSync = window.CryptoSync = (() => {
@@ -78,7 +78,7 @@ var CryptoSync = window.CryptoSync = (() => {
 
     function requireReadyForUpload() {
         if (!canUse()) {
-            throw new Error('Secure browser encryption is unavailable. Use HTTPS or the FreeDrive desktop app.');
+            throw new Error('Secure browser encryption is unavailable. Use HTTPS or the ShareBox desktop app.');
         }
         if (!isUnlocked()) {
             const err = new Error('Encryption keys are locked. Sign out and sign in again before uploading.');

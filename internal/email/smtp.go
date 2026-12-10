@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/abdullaabdullazade/freedrive/internal/adminsettings"
+	"github.com/SunIBAS/file_driver_ai/internal/adminsettings"
 )
 
 // SendFromSettings sends mail using admin SMTP settings from settings.json.

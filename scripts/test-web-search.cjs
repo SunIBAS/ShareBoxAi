@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
-const web = path.resolve(__dirname, '../cmd/freedrive/web');
+const web = path.resolve(__dirname, '../cmd/sharebox/web');
 
 function readWeb(file) {
     return fs.readFileSync(path.join(web, file), 'utf8');

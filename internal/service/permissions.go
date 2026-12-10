@@ -3,8 +3,8 @@ package service
 import (
 	"context"
 
-	"github.com/abdullaabdullazade/freedrive/internal/domain"
-	"github.com/abdullaabdullazade/freedrive/internal/repository"
+	"github.com/SunIBAS/file_driver_ai/internal/domain"
+	"github.com/SunIBAS/file_driver_ai/internal/repository"
 )
 
 // EffectiveCapabilities returns the permissions an account actually holds and

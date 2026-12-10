@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/abdullaabdullazade/freedrive/internal/api/middleware"
-	"github.com/abdullaabdullazade/freedrive/internal/domain"
+	"github.com/SunIBAS/file_driver_ai/internal/api/middleware"
+	"github.com/SunIBAS/file_driver_ai/internal/domain"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -27,7 +27,7 @@ func (h *AdminHandler) backupDir() string {
 	if h.dataDir != "" {
 		return filepath.Join(h.dataDir, "backups")
 	}
-	return "/var/lib/freedrive/backups"
+	return "/var/lib/sharebox/backups"
 }
 
 func safeBackupFilename(name string) (string, error) {

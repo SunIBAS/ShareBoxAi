@@ -6,23 +6,23 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/freedrive ./cmd/freedrive
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/sharebox ./cmd/sharebox
 
 FROM alpine:3.22
 
-RUN addgroup -g 1000 -S freedrive && adduser -u 1000 -S -G freedrive freedrive
+RUN addgroup -g 1000 -S sharebox && adduser -u 1000 -S -G sharebox sharebox
 
 WORKDIR /app
 
-COPY --from=builder /out/freedrive /usr/local/bin/freedrive
+COPY --from=builder /out/sharebox /usr/local/bin/sharebox
 
-ENV FREEDRIVE_PORT=8080
-ENV FREEDRIVE_DATA_DIR=/app/data
+ENV SHAREBOX_PORT=8080
+ENV SHAREBOX_DATA_DIR=/app/data
 
-RUN mkdir -p /app/data && chown -R freedrive:freedrive /app
+RUN mkdir -p /app/data && chown -R sharebox:sharebox /app
 
-USER freedrive
+USER sharebox
 
 EXPOSE 8080
 
-CMD ["freedrive"]
+CMD ["sharebox"]

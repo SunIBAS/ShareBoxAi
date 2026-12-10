@@ -4,7 +4,7 @@
 const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
-const web = path.resolve(__dirname, '../cmd/freedrive/web');
+const web = path.resolve(__dirname, '../cmd/sharebox/web');
 const out = path.resolve(__dirname, '../.tmp/mount-drawer-preview.html');
 
 function makeClassList() {
@@ -228,7 +228,7 @@ async function main() {
             create_level: 'users', write_level: 'users',
         },
     ];
-    state.systemConfig = { port: 19011, config_path: 'E:\\servers\\file-driver\\freedrive.json' };
+    state.systemConfig = { port: 19011, config_path: 'E:\\servers\\file-driver\\sharebox.json' };
 
     const openMountEditor = vm.runInContext('AdminPanel.__test.openMountEditor', context);
     const mountFooterPrimary = vm.runInContext('AdminPanel.__test.mountFooterPrimary', context);
@@ -335,11 +335,11 @@ async function main() {
 <head>
 <meta charset="utf8">
 <title>共享目录权限设置预览</title>
-<link rel="stylesheet" href="../cmd/freedrive/web/css/variables.css">
-<link rel="stylesheet" href="../cmd/freedrive/web/css/main.css">
-<link rel="stylesheet" href="../cmd/freedrive/web/css/components.css">
-<link rel="stylesheet" href="../cmd/freedrive/web/css/admin.css">
-<link rel="stylesheet" href="../cmd/freedrive/web/css/themes.css">
+<link rel="stylesheet" href="../cmd/sharebox/web/css/variables.css">
+<link rel="stylesheet" href="../cmd/sharebox/web/css/main.css">
+<link rel="stylesheet" href="../cmd/sharebox/web/css/components.css">
+<link rel="stylesheet" href="../cmd/sharebox/web/css/admin.css">
+<link rel="stylesheet" href="../cmd/sharebox/web/css/themes.css">
 <style>
 body { margin: 0; padding: 0; background: var(--fd-bg,#f6f7f9); }
 .pv-wrap { display: flex; flex-direction: column; gap: 20px; padding: 20px; }

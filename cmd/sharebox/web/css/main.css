@@ -1,5 +1,5 @@
 /* ============================================================
-   FreeDrive – Google Drive UI
+   ShareBox – Google Drive UI
    ============================================================ */
 
 /* ── Reset ── */
@@ -1819,7 +1819,8 @@ svg {
 .public-share-card { width: min(430px, 100%); display: grid; gap: 16px; padding: 36px; border: 1px solid #dadce0; border-radius: 16px; background: #fff; box-shadow: 0 8px 28px rgba(60,64,67,.12); }
 .public-share-card h1, .public-share-card p { margin: 0; }
 .public-share-card p { color: #5f6368; line-height: 1.5; }
-.public-share-logo { color: #1a73e8; font: 500 20px 'Google Sans', sans-serif; }
+.public-share-logo { display: inline-flex; align-items: center; gap: 8px; color: #1a73e8; font: 500 20px 'Google Sans', sans-serif; }
+.public-share-logo svg { width: 26px; height: 26px; }
 .public-share-card input { min-height: 48px; padding: 0 14px; border: 1px solid #dadce0; border-radius: 8px; font: inherit; }
 
 /* ---- Public shared directories ---- */

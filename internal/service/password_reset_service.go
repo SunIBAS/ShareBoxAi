@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/abdullaabdullazade/freedrive/internal/domain"
-	"github.com/abdullaabdullazade/freedrive/internal/email"
-	"github.com/abdullaabdullazade/freedrive/internal/repository"
+	"github.com/SunIBAS/file_driver_ai/internal/domain"
+	"github.com/SunIBAS/file_driver_ai/internal/email"
+	"github.com/SunIBAS/file_driver_ai/internal/repository"
 )
 
 // PasswordResetService handles password reset token lifecycle.
@@ -59,7 +59,7 @@ func (s *PasswordResetService) SendResetEmail(ctx context.Context, emailAddr, si
 		return nil
 	}
 	link := strings.TrimRight(siteURL, "/") + "/reset-password?token=" + rawToken + "&email=" + emailAddr
-	subject := email.T("Reset your FreeDrive password")
+	subject := email.T("Reset your ShareBox password")
 	body := fmt.Sprintf(email.T("Hello,\n\nUse this link to reset your password (expires in 30 minutes):\n\n%s\n\nIf you did not request this, ignore this email.\n"), link)
 	return email.SendFromSettings(emailAddr, subject, body)
 }

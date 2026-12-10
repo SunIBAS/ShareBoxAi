@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/abdullaabdullazade/freedrive/internal/domain"
+	"github.com/SunIBAS/file_driver_ai/internal/domain"
 )
 
 // SyncChangeRepo implements sync change persistence.

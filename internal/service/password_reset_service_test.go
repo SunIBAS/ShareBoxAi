@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/abdullaabdullazade/freedrive/internal/domain"
-	"github.com/abdullaabdullazade/freedrive/internal/repository/sqlite"
+	"github.com/SunIBAS/file_driver_ai/internal/domain"
+	"github.com/SunIBAS/file_driver_ai/internal/repository/sqlite"
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -54,7 +54,7 @@ func TestPasswordResetTokenSurvivesRestart(t *testing.T) {
 		t.Fatal("expected non-empty raw token")
 	}
 
-	dbPath := filepath.Join(dir, "freedrive.db")
+	dbPath := filepath.Join(dir, "sharebox.db")
 	if err := db.Close(); err != nil {
 		t.Fatalf("close db: %v", err)
 	}

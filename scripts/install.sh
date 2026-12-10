@@ -3,15 +3,15 @@ set -euo pipefail
 
 
 
-REPO="${FREEDRIVE_REPO:-abdullaabdullazade/freedrive}"
+REPO="${SHAREBOX_REPO:-SunIBAS/file_driver_ai}"
 RELEASE_BASE_URL="https://github.com/${REPO}/releases/latest/download"
-APP_DIR="/opt/freedrive"
-BIN_PATH="$APP_DIR/freedrive"
-DATA_DIR="/var/lib/freedrive"
-ENV_FILE="/etc/freedrive/freedrive.env"
-SERVICE_FILE="/etc/systemd/system/freedrive.service"
+APP_DIR="/opt/sharebox"
+BIN_PATH="$APP_DIR/sharebox"
+DATA_DIR="/var/lib/sharebox"
+ENV_FILE="/etc/sharebox/sharebox.env"
+SERVICE_FILE="/etc/systemd/system/sharebox.service"
 TMP_DIR="$(mktemp -d)"
-TMP_BIN="${TMP_DIR}/freedrive-linux-amd64"
+TMP_BIN="${TMP_DIR}/sharebox-linux-amd64"
 TMP_SUMS="${TMP_DIR}/checksums.txt"
 
 cleanup() {
@@ -38,13 +38,13 @@ if ! command -v sha256sum >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "Downloading FreeDrive release binary..."
-curl -fsSL "${RELEASE_BASE_URL}/freedrive-linux-amd64" -o "$TMP_BIN"
+echo "Downloading ShareBox release binary..."
+curl -fsSL "${RELEASE_BASE_URL}/sharebox-linux-amd64" -o "$TMP_BIN"
 curl -fsSL "${RELEASE_BASE_URL}/checksums.txt" -o "$TMP_SUMS"
 
-EXPECTED_SHA="$(awk '/freedrive-linux-amd64$/ {print $1; exit}' "$TMP_SUMS" | sed 's/^sha256://')"
+EXPECTED_SHA="$(awk '/sharebox-linux-amd64$/ {print $1; exit}' "$TMP_SUMS" | sed 's/^sha256://')"
 if [[ -z "${EXPECTED_SHA}" ]]; then
-  echo "Could not find checksum for freedrive-linux-amd64 in checksums.txt"
+  echo "Could not find checksum for sharebox-linux-amd64 in checksums.txt"
   exit 1
 fi
 
@@ -58,23 +58,23 @@ fi
 echo "Checksum verified."
 
 echo "Installing files..."
-sudo mkdir -p "$APP_DIR" "$DATA_DIR" /etc/freedrive
+sudo mkdir -p "$APP_DIR" "$DATA_DIR" /etc/sharebox
 sudo install -m 0755 "$TMP_BIN" "$BIN_PATH"
 
 JWT_SECRET="$(openssl rand -hex 32)"
 
 sudo tee "$ENV_FILE" >/dev/null <<ENV
-FREEDRIVE_PORT=8080
-FREEDRIVE_DATA_DIR=$DATA_DIR
-FREEDRIVE_JWT_SECRET=$JWT_SECRET
-FREEDRIVE_MAX_UPLOAD_MB=5120
-FREEDRIVE_CONFIG=$DATA_DIR/freedrive.json
+SHAREBOX_PORT=8080
+SHAREBOX_DATA_DIR=$DATA_DIR
+SHAREBOX_JWT_SECRET=$JWT_SECRET
+SHAREBOX_MAX_UPLOAD_MB=5120
+SHAREBOX_CONFIG=$DATA_DIR/sharebox.json
 ENV
 sudo chmod 600 "$ENV_FILE"
 
 sudo tee "$SERVICE_FILE" >/dev/null <<SERVICE
 [Unit]
-Description=FreeDrive Service
+Description=ShareBox Service
 After=network.target
 
 [Service]
@@ -93,12 +93,12 @@ SERVICE
 
 echo "Enabling and starting systemd service..."
 sudo systemctl daemon-reload
-sudo systemctl enable freedrive.service
-sudo systemctl restart freedrive.service
+sudo systemctl enable sharebox.service
+sudo systemctl restart sharebox.service
 
-sudo systemctl --no-pager --full status freedrive.service || true
+sudo systemctl --no-pager --full status sharebox.service || true
 
 echo
-echo "FreeDrive is installed and running in background via systemd."
+echo "ShareBox is installed and running in background via systemd."
 echo "Open: http://localhost:8080/setup to create the administrator account"
-echo "Logs: sudo journalctl -u freedrive -f"
+echo "Logs: sudo journalctl -u sharebox -f"

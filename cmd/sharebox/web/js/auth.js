@@ -1,5 +1,5 @@
 // ========================================
-// FreeDrive — Auth UI
+// ShareBox — Auth UI
 // ========================================
 
 const Auth = (() => {
@@ -45,7 +45,7 @@ const Auth = (() => {
             setAuthHeading(I18n.t("Welcome"), '');
             window.setTimeout(() => passwordInput?.focus(), 40);
         } else {
-            setAuthHeading(I18n.t("Sign in"), I18n.t("Use your FreeDrive Account"));
+            setAuthHeading(I18n.t("Sign in"), I18n.t("Use your ShareBox Account"));
             if (passwordInput) passwordInput.value = '';
             const showPassword = document.getElementById('login-show-password');
             if (showPassword) showPassword.checked = false;
@@ -70,7 +70,7 @@ const Auth = (() => {
         clearFormError('register-error');
 
         if (isRegister) {
-            setAuthHeading(I18n.t("Create your FreeDrive Account"), I18n.t("One account for every FreeDrive device"));
+            setAuthHeading(I18n.t("Create your ShareBox Account"), I18n.t("One account for every ShareBox device"));
             window.setTimeout(() => document.getElementById('reg-username')?.focus(), 40);
         } else {
             setLoginStep(loginStep);
@@ -93,7 +93,7 @@ const Auth = (() => {
         const raw = String(err?.message || err || '').trim();
         const lower = raw.toLowerCase();
         if (!raw || lower === 'failed to fetch' || lower.includes('networkerror') || lower.includes('load failed')) {
-            return I18n.t("Cannot reach the server. Check the FreeDrive URL (HTTPS / reverse proxy) and try again.");
+            return I18n.t("Cannot reach the server. Check the ShareBox URL (HTTPS / reverse proxy) and try again.");
         }
         if (lower.includes('session expired')) {
             return I18n.t("Session expired. Please sign in again.");
@@ -105,7 +105,7 @@ const Auth = (() => {
             return I18n.t("This invite requires the email address it was sent to. Check the invite email or ask your admin for a new invite.");
         }
         if (lower.includes('account suspended')) {
-            return I18n.t("Your account has been suspended. Contact your FreeDrive administrator.");
+            return I18n.t("Your account has been suspended. Contact your ShareBox administrator.");
         }
         if (lower.includes('registration is closed')) {
             return I18n.t("New account registration is currently closed.");
@@ -216,8 +216,8 @@ const Auth = (() => {
         if (msg) {
             const confirmLabel = `<strong>${I18n.t("Yes, it's me")}</strong>`;
             msg.innerHTML = deviceName
-                ? I18n.t('Open FreeDrive on your phone and tap {0} to approve sign-in to {1}.', { 0: confirmLabel, 1: `<strong>${Components.escapeHtml(I18n.device(deviceName))}</strong>` })
-                : I18n.t('Open FreeDrive on your phone and tap {0} to finish signing in.', { 0: confirmLabel });
+                ? I18n.t('Open ShareBox on your phone and tap {0} to approve sign-in to {1}.', { 0: confirmLabel, 1: `<strong>${Components.escapeHtml(I18n.device(deviceName))}</strong>` })
+                : I18n.t('Open ShareBox on your phone and tap {0} to finish signing in.', { 0: confirmLabel });
         }
         clearFormError('login-approval-error');
         scheduleApprovalPoll();
@@ -316,7 +316,7 @@ const Auth = (() => {
         Components.showModal(
             I18n.t("Forgot password"),
             `<p style="margin:0 0 12px;color:#5f6368;font-size:14px;line-height:1.45;">
-                ${I18n.t("Enter the email on your FreeDrive account. If it exists, we will send a reset link (requires SMTP).")}
+                ${I18n.t("Enter the email on your ShareBox account. If it exists, we will send a reset link (requires SMTP).")}
             </p>
             <input id="forgot-email-input" type="email" autocomplete="email"
                 style="width:100%;height:48px;padding:0 14px;border-radius:8px;border:1px solid #dadce0;font-size:15px;box-sizing:border-box;"
@@ -357,7 +357,7 @@ const Auth = (() => {
             if (passwordInput) passwordInput.type = event.target.checked ? 'text' : 'password';
         });
         document.getElementById('forgot-email-btn')?.addEventListener('click', () => {
-            Components.toast(I18n.t("Contact your FreeDrive administrator to recover your account email."), 'info');
+            Components.toast(I18n.t("Contact your ShareBox administrator to recover your account email."), 'info');
         });
 
         document.getElementById('forgot-password-btn')?.addEventListener('click', (e) => {
@@ -529,7 +529,7 @@ const Auth = (() => {
             const titleEl = document.querySelector('.auth-logo h1');
             const subtitleEl = document.querySelector('.auth-logo .tagline');
             if (titleEl) titleEl.textContent = I18n.t("Confirm email");
-            if (subtitleEl) subtitleEl.textContent = I18n.t("verify your new FreeDrive address");
+            if (subtitleEl) subtitleEl.textContent = I18n.t("verify your new ShareBox address");
 
             const messageEl = document.getElementById('confirm-email-message');
             const loginBtn = document.getElementById('confirm-email-login-btn');

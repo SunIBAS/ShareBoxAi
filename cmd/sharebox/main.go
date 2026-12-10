@@ -13,14 +13,14 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/abdullaabdullazade/freedrive/internal/adminsettings"
-	"github.com/abdullaabdullazade/freedrive/internal/api"
-	"github.com/abdullaabdullazade/freedrive/internal/appctl"
-	"github.com/abdullaabdullazade/freedrive/internal/config"
-	"github.com/abdullaabdullazade/freedrive/internal/publicshare"
-	"github.com/abdullaabdullazade/freedrive/internal/repository/sqlite"
-	"github.com/abdullaabdullazade/freedrive/internal/service"
-	"github.com/abdullaabdullazade/freedrive/internal/storage"
+	"github.com/SunIBAS/file_driver_ai/internal/adminsettings"
+	"github.com/SunIBAS/file_driver_ai/internal/api"
+	"github.com/SunIBAS/file_driver_ai/internal/appctl"
+	"github.com/SunIBAS/file_driver_ai/internal/config"
+	"github.com/SunIBAS/file_driver_ai/internal/publicshare"
+	"github.com/SunIBAS/file_driver_ai/internal/repository/sqlite"
+	"github.com/SunIBAS/file_driver_ai/internal/service"
+	"github.com/SunIBAS/file_driver_ai/internal/storage"
 )
 
 //go:embed all:web
@@ -32,7 +32,7 @@ func main() {
 		log.Fatalf("Failed to load config: %v", err)
 	}
 
-	// The JSON config file (freedrive.json) is the runtime configuration and
+	// The JSON config file (sharebox.json) is the runtime configuration and
 	// overrides environment values, so the port can be changed from the UI.
 	if err := publicshare.Init(cfg.Port, cfg.Language); err != nil {
 		log.Printf("Warning: runtime config could not be loaded: %v", err)
@@ -166,7 +166,7 @@ func main() {
 
 	go func() {
 		log.Printf("╔══════════════════════════════════════════╗")
-		log.Printf("║           🚀 FreeDrive v1.0.0           ║")
+		log.Printf("║           🚀 ShareBox v1.0.0           ║")
 		log.Printf("║   Your cloud. Your rules. Your server.  ║")
 		log.Printf("╠══════════════════════════════════════════╣")
 		log.Printf("║   Server: http://localhost:%d            ║", cfg.Port)

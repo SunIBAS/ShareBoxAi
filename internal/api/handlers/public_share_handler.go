@@ -14,9 +14,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/abdullaabdullazade/freedrive/internal/api/middleware"
-	"github.com/abdullaabdullazade/freedrive/internal/domain"
-	"github.com/abdullaabdullazade/freedrive/internal/publicshare"
+	"github.com/SunIBAS/file_driver_ai/internal/api/middleware"
+	"github.com/SunIBAS/file_driver_ai/internal/domain"
+	"github.com/SunIBAS/file_driver_ai/internal/publicshare"
 	"github.com/go-chi/chi/v5"
 )
 

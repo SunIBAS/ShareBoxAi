@@ -12,9 +12,9 @@
 
 ## 实现方式
 
-- `cmd/freedrive/web/locales/zh-CN.js`：简体中文词条，以英文原文为键。仅在站点语言为中文时按需加载，英文站点不下载该文件。
-- `cmd/freedrive/web/js/i18n.js`：语言解析、词条查找、参数插值、日期与相对时间、错误消息与状态标签。
-- `cmd/freedrive/web/js/bootstrap.js`：先确定语言，再按顺序执行界面脚本，避免初始状态和菜单标签混用两种语言。脚本在请求语言配置期间即并行预加载，不会拖慢启动；所有表单均由脚本处理，因此始终阻止原生表单提交，避免脚本就绪前按回车把字段写入 URL。
+- `cmd/sharebox/web/locales/zh-CN.js`：简体中文词条，以英文原文为键。仅在站点语言为中文时按需加载，英文站点不下载该文件。
+- `cmd/sharebox/web/js/i18n.js`：语言解析、词条查找、参数插值、日期与相对时间、错误消息与状态标签。
+- `cmd/sharebox/web/js/bootstrap.js`：先确定语言，再按顺序执行界面脚本，避免初始状态和菜单标签混用两种语言。脚本在请求语言配置期间即并行预加载，不会拖慢启动；所有表单均由脚本处理，因此始终阻止原生表单提交，避免脚本就绪前按回车把字段写入 URL。
 - 静态 HTML 通过 `data-i18n` 及 `data-i18n-title`、`data-i18n-placeholder`、`data-i18n-aria-label` 标注；动态内容在生成处显式调用 `I18n.t()`。
 - `GET /api/v1/public/config` 只返回站点语言，不公开其他管理设置。
 - 服务端发送的邮件（登录验证码、邀请、密码重置、邮箱更改、双重验证提醒、SMTP 测试）和手机登录确认推送同样跟随站点语言，词条位于 `internal/email/i18n.go`，同样以英文原文为键。邮件主题和发件人名称按 RFC 2047 编码，正文使用 quoted-printable，以保证中文在各类邮件客户端中正常显示。
@@ -38,7 +38,7 @@ I18n.t('Share {0}', { 0: filename });
 ```shell
 node --test scripts/test-web-i18n.cjs
 go test ./...
-go build -o freedrive ./cmd/freedrive
+go build -o sharebox ./cmd/sharebox
 ```
 
 Node 测试不需要安装前端依赖，验证默认英文、中文别名、词条覆盖、参数插值、用户内容保留、搜索参数和存储分类标识。Go 测试包含后台默认语言读取。

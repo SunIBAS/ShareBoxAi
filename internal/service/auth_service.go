@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/abdullaabdullazade/freedrive/internal/adminsettings"
-	"github.com/abdullaabdullazade/freedrive/internal/domain"
-	"github.com/abdullaabdullazade/freedrive/internal/repository"
+	"github.com/SunIBAS/file_driver_ai/internal/adminsettings"
+	"github.com/SunIBAS/file_driver_ai/internal/domain"
+	"github.com/SunIBAS/file_driver_ai/internal/repository"
 	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -328,7 +328,7 @@ func (s *AuthService) ValidateAccessToken(tokenStr string) (*Claims, error) {
 			return nil, fmt.Errorf("unexpected signing method: %v", t.Header["alg"])
 		}
 		return s.jwtSecret, nil
-	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithIssuer("freedrive"))
+	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithIssuer("sharebox"))
 	if err != nil {
 		return nil, ErrInvalidToken
 	}
@@ -577,7 +577,7 @@ func (s *AuthService) signTokenPair(user *domain.User, sessionID, refreshStr str
 		RegisteredClaims: jwt.RegisteredClaims{
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(24 * time.Hour)),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
-			Issuer:    "freedrive",
+			Issuer:    "sharebox",
 		},
 	}
 	accessToken := jwt.NewWithClaims(jwt.SigningMethodHS256, accessClaims)

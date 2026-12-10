@@ -16,7 +16,7 @@
 
 | 需求 | 本仓库的实现 |
 |---|---|
-| 先能编译、能跑 | 纯 Go 单模块，`go build ./cmd/freedrive` 即可；`go vet`、`go test ./...` 全绿 |
+| 先能编译、能跑 | 纯 Go 单模块，`go build ./cmd/sharebox` 即可；`go vet`、`go test ./...` 全绿 |
 | 未登录也能访问指定内容 | `/public` 与侧边栏「公共共享目录」（`/shared-dirs`）都用网盘同一套界面，未登录访客只看到这一页 + `/api/v1/public/mounts/*` 接口 |
 | 共享目录里的文件要能像网盘文件一样预览 | `/public` 支持图片、视频、音频、PDF 与文本（含 markdown/JSON/代码）就地预览：点文件名或「预览」打开查看器，`?view=1` 让服务端以内联方式返回，非预览类型自动回退成下载 |
 | 默认中文 | 服务启动即简体中文（`zh-CN`），登录页、`/setup`、`/public`、管理后台全部中文化 |
@@ -31,6 +31,7 @@
 | 每页都能「生成提示词」让 AI 排方案 | 管理后台每个段落页头都有「生成提示词」：点开先读一份实时快照（`GET /admin/config/snapshot`：5 项能力、用户组、账号、邀请、共享目录与公共共享文件清单、服务器设置），拼成一段完整中文提示词，含平台现状、10 条硬规则（`指定用户` 至少要选一个账号、`只读` 不能带写名单、路径必须存在、名单上限 100 组 / 500 人、改挂载要重启…）、工作流程（AI 先问不超过 5 个必要问题、列出冲突、最后只给一个 `json` 代码块）与 JSON 字段说明；可一键复制或下载成 `.md` |
 | 把 AI 给的 JSON 贴回来就能完成复杂操作 | 同一页头的「根据 JSON 完成配置」：贴入 JSON 后先「预演」只返回「会做什么、和平台哪里冲突」，不写任何数据；确认后「应用」按 `groups` → `users` → `invites` → `mounts` → `settings` 顺序执行，一次可建组、建号（不给密码就由服务器生成 12 位并只显示一次）、发邀请、加共享目录、改服务器设置；同一份 JSON 里的组/账号可以互相引用（先建组再把人放进该组）。任一处有问题就整体不写入，返回逐条中文原因 |
 | 未登录访客随时能转成登录用户 | 公共共享目录页在列表上方常驻一条横幅：「你正以访客身份浏览公共共享目录，登录后可以进入自己的云盘」+「登录」按钮；点按钮（或侧边栏那个「登录」入口、横幅空白处）直接在应用内切到登录页，不刷新整页。当前所在地址（含 `/shared-dirs/{id}?path=…` 深链）先存进 `sessionStorage` 的 `fd_post_login_route`，登录成功后自动回到同一个目录，而不是落到根目录；回退键从登录页退回去也会重新显示访客界面 |
+| 统一品牌标识，且跟着主题换色 | 新 logo（云朵 + 文件夹 + 共享节点）以 SVG 落地：`favicon.svg` 是标签页图标，页面内用同一份内联 SVG；9 个颜色槽抽成 `--fd-logo-*` 变量，十套主题各配一套（默认主题即「默认青碧」） |
 
 ### 改动清单（按文件）
 
@@ -38,14 +39,16 @@
 
 | 文件 | 作用 |
 |---|---|
-| `internal/publicshare/config.go` | 运行时配置文件 `freedrive.json`（端口、语言、挂载列表）、可见范围归一化与校验、挂载可见性判断、按用户组/按用户的可写名单 |
+| `internal/publicshare/config.go` | 运行时配置文件 `sharebox.json`（端口、语言、挂载列表）、可见范围归一化与校验、挂载可见性判断、按用户组/按用户的可写名单 |
 | `internal/publicshare/fs.go` | 挂载目录的安全文件操作：路径解析、防 `..`/符号链接逃逸、列目录、打开、上传、建目录、删除 |
 | `internal/appctl/appctl.go` | 重启信号：后台保存配置后触发进程原地重启 |
 | `internal/api/handlers/setup_handler.go` | 首次启动状态查询与创建首个管理员（首个用户自动 `admin`） |
 | `internal/api/handlers/public_share_handler.go` | 共享目录的列表/列文件/下载/上传/建目录/删除，同一套逻辑服务匿名访客与登录用户；按请求计算 `can_write`（支持按用户单独授权）；一次性下载票据 |
 | `internal/api/handlers/system_handler.go` | 后台读取/保存运行时配置、重启服务、按路径保留挂载 ID |
-| `cmd/freedrive/web/public.html`（已删除） | 旧的独立匿名共享页，现在 `/public` 直接由 `index.html` 以访客模式打开，不再有第二套界面 |
-| `cmd/freedrive/web/setup.html` | 首次启动创建管理员页 |
+| `cmd/sharebox/web/public.html`（已删除） | 旧的独立匿名共享页，现在 `/public` 直接由 `index.html` 以访客模式打开，不再有第二套界面 |
+| `cmd/sharebox/web/setup.html` | 首次启动创建管理员页 |
+| `cmd/sharebox/web/favicon.svg`、`docs/favicon.svg` | 新 logo 的独立 SVG（云朵 + 文件夹 + 共享节点），默认「青碧」配色，带深色圆角底板，标签页与 README 共用 |
+| `cmd/sharebox/web/css/logo.css` | logo 的 9 个颜色槽（`--fd-logo-cloud-1/2/3`、`--fd-logo-folder-1/2`、`--fd-logo-share-1/2`、`--fd-logo-ink`、`--fd-logo-node`）与十套主题的配色调色板；内联 SVG 的 `stop-color` / `fill` / `stroke` 全部由 `.fdm-*` 类取这些变量 |
 | `internal/domain/group.go` | 用户组模型与 5 项能力定义（`file.upload`、`folder.create`、`share.link`、`file.delete.permanent`、`mount.write`）、权限归一化与合并规则、默认组 ID |
 | `internal/repository/sqlite/group_repo.go` | 用户组 CRUD；删除组时把成员迁回默认组 |
 | `internal/service/permissions.go` | 计算账号生效权限（组合组权限与用户额外权限） |
@@ -57,7 +60,7 @@
 
 | 文件 | 改动 |
 |---|---|
-| `cmd/freedrive/main.go` | 去掉安装期建号与密码校验；把 `freedrive.json` 的端口/语言应用到配置；端口被占用时重试；监听重启信号并重新拉起进程；启动日志打印 `/public` 地址与配置文件路径 |
+| `cmd/sharebox/main.go` | 去掉安装期建号与密码校验；把 `sharebox.json` 的端口/语言应用到配置；端口被占用时重试；监听重启信号并重新拉起进程；启动日志打印 `/public` 地址与配置文件路径 |
 | `internal/config/config.go` | `Language` 字段；端口允许被运行时配置文件覆盖 |
 | `internal/api/router.go` | 新增 `/setup`、`/public` 页面路由，`/api/v1/setup/*`、`/api/v1/public/mounts/*`、`/api/v1/mounts/*`、`/api/v1/shared/download`、`/api/v1/admin/system/*` 接口路由 |
 | `internal/adminsettings/settings.go` | 新增 `ExplicitLanguage()` / 默认语言 `zh-CN`（原来默认英文） |
@@ -67,20 +70,21 @@
 | `internal/domain/user.go`、`internal/repository/interfaces.go` | 用户增加 `GroupID` / `GroupName` / `ExtraPermissions` / `Permissions` 字段；新增 `GroupRepository` 接口 |
 | `internal/api/middleware/auth.go` | 鉴权中间件解析生效权限，新增 `RequireCapability` 服务端强制校验；新增 `RequireMountWrite`，让「目录级授权」无需用户组 `mount.write` 即可上传/建目录/删除 |
 | `internal/api/handlers/admin_handler.go`、`user_handler.go` | 建号/改号支持 `group_id` 与 `extra_permissions`；用户列表与 `/me` 返回组名与生效权限 |
-| `internal/api/router.go`、`cmd/freedrive/main.go` | 接入用户组仓储；上传、建文件夹、建分享链接、永久删除、写挂载前校验对应能力 |
-| `cmd/freedrive/web/index.html` | 登录页增加「公共共享目录」入口；侧边栏增加「公共共享」；管理后台增加「共享目录」导航；公共共享目录页增加访客转登录的常驻横幅（`#public-signin-banner` + `#public-signin-btn`） |
-| `cmd/freedrive/web/js/admin_panel.js` | 新增「共享目录」段：挂载表格、两步式权限抽屉（基础信息 + 游客/登录用户操作项 → 确认最终权限并自动补齐游客权限）、端口与语言、保存并重启、复制公共链接、重启后等待服务恢复；新增「用户组」段与用户抽屉里的组选择、额外权限勾选；页头右侧新增「生成提示词」「根据 JSON 完成配置」两个按钮与对应弹窗（实时快照拼提示词、复制/下载、JSON 预演与应用的逐条结果） |
-| `cmd/freedrive/web/js/api.js` | 新增 `systemConfig` / `saveSystemConfig` / `restartServer`；用户组 CRUD 与 `can()` 能力判断；新增 `configSnapshot` / `applyConfig` |
-| `cmd/freedrive/web/css/admin.css` | 页头右侧按钮组 `.admin-header-right` / `.admin-header-btn` |
-| `cmd/freedrive/web/js/app.js` | 按生效权限隐藏界面上无权使用的入口（上传、新建文件夹等）；访客页的「登录」横幅与侧边栏登录入口同走 `enterSignInFromPublic()`（存回来地址、切到登录页、聚焦账号框）；回退键在访客路由上重新显示访客界面（`showVisitorShell()`） |
-| `cmd/freedrive/web/js/auth.js` | `rememberReturnRoute()` / `takeReturnRoute()`（`sessionStorage` 的 `fd_post_login_route`，只接受站内路径，一次性消费）；登录成功的唯一出口 `completeLogin()` 改用它决定落地路由，访客登录后回到原来的共享目录 |
-| `cmd/freedrive/web/css/main.css` | 访客转登录横幅 `.public-signin-banner` / `-text` / `-btn`：仅 `#app.anonymus` 下 `display: flex`，管理后台模式隐藏 |
-| `cmd/freedrive/web/js/bootstrap.js` | 库为空（还没有任何账号）时自动跳到 `/setup` |
-| `cmd/freedrive/web/js/i18n.js` | 默认语言 `zh-CN` |
-| `scripts/install.sh` | systemd 安装不再询问管理员邮箱/密码，改为提示打开 `/setup`；写入 `FREEDRIVE_CONFIG` |
-| `.env.example`、`docker-compose.yml` | 去掉必填的 `ADMIN_PASSWORD`；新增 `FREEDRIVE_CONFIG`；compose 增加共享目录挂载示例 |
-| `.gitignore` | 忽略运行时生成的 `/freedrive.json` 等 |
+| `internal/api/router.go`、`cmd/sharebox/main.go` | 接入用户组仓储；上传、建文件夹、建分享链接、永久删除、写挂载前校验对应能力 |
+| `cmd/sharebox/web/index.html` | 登录页增加「公共共享目录」入口；侧边栏增加「公共共享」；管理后台增加「共享目录」导航；公共共享目录页增加访客转登录的常驻横幅（`#public-signin-banner` + `#public-signin-btn`） |
+| `cmd/sharebox/web/js/admin_panel.js` | 新增「共享目录」段：挂载表格、两步式权限抽屉（基础信息 + 游客/登录用户操作项 → 确认最终权限并自动补齐游客权限）、端口与语言、保存并重启、复制公共链接、重启后等待服务恢复；新增「用户组」段与用户抽屉里的组选择、额外权限勾选；页头右侧新增「生成提示词」「根据 JSON 完成配置」两个按钮与对应弹窗（实时快照拼提示词、复制/下载、JSON 预演与应用的逐条结果） |
+| `cmd/sharebox/web/js/api.js` | 新增 `systemConfig` / `saveSystemConfig` / `restartServer`；用户组 CRUD 与 `can()` 能力判断；新增 `configSnapshot` / `applyConfig` |
+| `cmd/sharebox/web/css/admin.css` | 页头右侧按钮组 `.admin-header-right` / `.admin-header-btn` |
+| `cmd/sharebox/web/js/app.js` | 按生效权限隐藏界面上无权使用的入口（上传、新建文件夹等）；访客页的「登录」横幅与侧边栏登录入口同走 `enterSignInFromPublic()`（存回来地址、切到登录页、聚焦账号框）；回退键在访客路由上重新显示访客界面（`showVisitorShell()`） |
+| `cmd/sharebox/web/js/auth.js` | `rememberReturnRoute()` / `takeReturnRoute()`（`sessionStorage` 的 `fd_post_login_route`，只接受站内路径，一次性消费）；登录成功的唯一出口 `completeLogin()` 改用它决定落地路由，访客登录后回到原来的共享目录 |
+| `cmd/sharebox/web/css/main.css` | 访客转登录横幅 `.public-signin-banner` / `-text` / `-btn`：仅 `#app.anonymus` 下 `display: flex`，管理后台模式隐藏 |
+| `cmd/sharebox/web/js/bootstrap.js` | 库为空（还没有任何账号）时自动跳到 `/setup` |
+| `cmd/sharebox/web/js/i18n.js` | 默认语言 `zh-CN` |
+| `scripts/install.sh` | systemd 安装不再询问管理员邮箱/密码，改为提示打开 `/setup`；写入 `SHAREBOX_CONFIG` |
+| `.env.example`、`docker-compose.yml` | 去掉必填的 `ADMIN_PASSWORD`；新增 `SHAREBOX_CONFIG`；compose 增加共享目录挂载示例 |
+| `.gitignore` | 忽略运行时生成的 `/sharebox.json` 等 |
 | `README.md` | 本说明 + 首次启动、共享目录、配置项、单文件构建章节 |
+| `cmd/sharebox/web/index.html`、`setup.html`、`css/main.css`、`js/app.js` | 页面内五处 logo（登录页 48px、侧边栏 36px、顶栏 28px、初始化页 30px、加密分享页 26px）全部换成新 SVG；`index.html` 引入 `logo.css`，`setup.html` 内联同一套取色规则 |
 
 ### 安全边界（本次改动相关）
 
@@ -171,11 +175,11 @@
 - 选中文件时，`已选择 N 项` 与批量操作出现在底部浮出的胶囊条里（不占版面），所以点击后鼠标下的行不会跳位；胶囊尾部的 ✕ 取消选择，点空白处同样清空。
 - 匿名读文件走 `/api/v1/public/mounts/{id}/…`；已登录访客读私有目录时先用一次性票据（`/api/v1/mounts/{id}/ticket` → `/api/v1/shared/download?ticket=`）。票只够一次请求，所以预览一律先整份取回、再换成本地临时地址，避免播放器拖进度时失效。
 
-旧的独立页面 `cmd/freedrive/web/public.html` 已删除：公共共享不再有第二套显示逻辑。
+旧的独立页面 `cmd/sharebox/web/public.html` 已删除：公共共享不再有第二套显示逻辑。
 
 ### 主题与控件外观
 
-十套配色：`纯白`（默认）、`纯黑`、`偏灰`、`偏黄`，加上六套取自 [shadcn/ui](https://www.shadcn.io/theme) 预设色板的主题——`暖橙`（Claude，橙 on taupe）、`绿`（Spotify）、`紫`（Catppuccin，purpel on mauvue）、`纸`（Vintage Paper，amber on olive）、`石墨`（Graphite，深石墨配靛蓝）、`靛夜`（Midnight Bloom，深靛紫）。后六套直接沿用预设的 OKLCH 变量值（`oklch(L C h)`），并以十六进制 sRGB 作兜底：支持 OKLCH 的浏览器拿到原色，老浏览器也不会失去配色。颜色全部走 `cmd/freedrive/web/css/themes.css` 里的 token（`--fd-bg` / `--fd-bg-elev` / `--fd-text` / `--fd-text-muted` / `--fd-border` / `--fd-accent` …），正文与底色对比度都在 **4.5:1 以上**，次要文字与边框各占一级，所以深色主题下文件名、列表单元格、面包屑、面板标签都仍然清晰。
+十套配色：`纯白`（默认）、`纯黑`、`偏灰`、`偏黄`，加上六套取自 [shadcn/ui](https://www.shadcn.io/theme) 预设色板的主题——`暖橙`（Claude，橙 on taupe）、`绿`（Spotify）、`紫`（Catppuccin，purpel on mauvue）、`纸`（Vintage Paper，amber on olive）、`石墨`（Graphite，深石墨配靛蓝）、`靛夜`（Midnight Bloom，深靛紫）。后六套直接沿用预设的 OKLCH 变量值（`oklch(L C h)`），并以十六进制 sRGB 作兜底：支持 OKLCH 的浏览器拿到原色，老浏览器也不会失去配色。颜色全部走 `cmd/sharebox/web/css/themes.css` 里的 token（`--fd-bg` / `--fd-bg-elev` / `--fd-text` / `--fd-text-muted` / `--fd-border` / `--fd-accent` …），正文与底色对比度都在 **4.5:1 以上**，次要文字与边框各占一级，所以深色主题下文件名、列表单元格、面包屑、面板标签都仍然清晰。
 
 - 切换入口：登录后顶栏调色盘图标（`#topbar-theme`），未登录时登录页右下角的色点；两者写同一个选择。
 - 生效与持久：根元素 `data-fd-theme`，`<head>` 里的小脚本在样式表之前先按 `localStorage` 的 `fd_theeme` 设好，所以刷新不白闪；**未登录的访客同样沿用上次的选择**，而 `/public` 共享页访客视角也有顶栏入口（窄屏不隐藏）。
@@ -249,8 +253,8 @@
 ### 三步用起来
 
 ```bash
-go build -trimpath -ldflags="-s -w" -o freedrive ./cmd/freedrive
-./freedrive          # 默认 8080，可用 FREEDRIVE_PORT 覆盖
+go build -trimpath -ldflags="-s -w" -o sharebox ./cmd/sharebox
+./sharebox          # 默认 8080，可用 SHAREBOX_PORT 覆盖
 ```
 
 1. 打开 `http://localhost:8080/setup` 创建管理员账号。
@@ -261,13 +265,13 @@ go build -trimpath -ldflags="-s -w" -o freedrive ./cmd/freedrive
 
 - 网盘核心（`internal/service`、`internal/repository`、`/files/*`、`/folders/*`、`/shares/*`、`/crypto/*`、2FA、版本、评论审批）逐行保留上游实现。
 - 桌面客户端（`desktop/`）与 Android 客户端（`mobile/`）没有改动，仍与上游服务器 API 兼容：本次新增的路由全部是新增，没有修改或删除任何已有接口的语义。
-- 除用户组迁移（V19：新建 `user_groups`、`users` 加 `group_id`/`extra_permissions`；V20：`invite_links` 加 `group_id`）外，数据库既有表结构不变；挂载、端口、语言存于 `freedrive.json`，不写数据库。
+- 除用户组迁移（V19：新建 `user_groups`、`users` 加 `group_id`/`extra_permissions`；V20：`invite_links` 加 `group_id`）外，数据库既有表结构不变；挂载、端口、语言存于 `sharebox.json`，不写数据库。
 
 ### 与上游同步
 
 - 上游仓库：<https://github.com/abdullaabdullazade/freedrive>（MIT License）。
 - 本仓库同样以 MIT 发布，`LICENSE` 与上游一致。
-- 从上游拉取更新时，冲突通常集中在：`cmd/freedrive/main.go`、`internal/api/router.go`、`internal/config/config.go`、`internal/adminsettings/settings.go`、`cmd/freedrive/web/index.html`、`cmd/freedrive/web/js/admin_panel.js`。
+- 从上游拉取更新时，冲突通常集中在：`cmd/sharebox/main.go`、`internal/api/router.go`、`internal/config/config.go`、`internal/adminsettings/settings.go`、`cmd/sharebox/web/index.html`、`cmd/sharebox/web/js/admin_panel.js`。
 - 本仓库的提交基于上游 `master` 分支代码，之后再叠加上述改动。
 
 ---

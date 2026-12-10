@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
-const web = path.resolve(__dirname, '../cmd/freedrive/web');
+const web = path.resolve(__dirname, '../cmd/sharebox/web');
 
 async function environment(siteLanguage = 'zh-CN') {
     const storage = new Map([['fd_language', 'zh-CN']]);
@@ -304,7 +304,7 @@ test('word count treats each Chinese character as a word and keeps English count
     const countWords = vm.runInNewContext(`${source.slice(start, end)}\ncountWords`);
     const oldCount = (text) => (text.trim().match(/\S+/g) || []).length;
     for (const text of ['', 'hello world', "  don't stop - now  ", 'a—b c', 'v1.2 x@y.z']) assert.equal(countWords(text), oldCount(text), text);
-    assert.equal(countWords('你好世界，欢迎使用 FreeDrive。'), 9);
+    assert.equal(countWords('你好世界，欢迎使用 ShareBox。'), 9);
     assert.equal(countWords('季度报告2026'), 5);
     assert.equal(countWords('「重要」：请查看'), 5);
 });
@@ -326,7 +326,7 @@ test('text files decode as UTF-8, UTF-16 or (on Chinese sites) GBK, and Chinese 
 
 test('system error details are translated while paths and hosts are kept', async () => {
     const { i18n } = await environment();
-    assert.equal(i18n.error('failed to create backup: mkdir /var/lib/freedrive: permission denied'), '创建备份失败：mkdir /var/lib/freedrive：权限不足');
+    assert.equal(i18n.error('failed to create backup: mkdir /var/lib/sharebox: permission denied'), '创建备份失败：mkdir /var/lib/sharebox：权限不足');
     assert.equal(i18n.error('failed to send email: dial tcp 10.0.0.1:25: i/o timeout'), '发送邮件失败：dial tcp 10.0.0.1:25：连接超时');
     assert.equal(i18n.error('dial tcp: lookup smtp.example.com: no such host'), 'dial tcp: lookup smtp.example.com：找不到主机');
     assert.equal(i18n.error('something else entirely'), 'something else entirely');

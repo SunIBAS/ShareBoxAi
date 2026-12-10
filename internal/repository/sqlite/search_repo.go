@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/abdullaabdullazade/freedrive/internal/domain"
+	"github.com/SunIBAS/file_driver_ai/internal/domain"
 )
 
 // SearchRepo runs advanced search queries across files and folders.

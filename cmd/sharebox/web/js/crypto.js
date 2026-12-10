@@ -1,10 +1,10 @@
 // ========================================
-// FreeDrive — WebCrypto Encryption Module
+// ShareBox — WebCrypto Encryption Module
 // Zero-Knowledge AES-GCM-256
 // ========================================
 
 var CryptoModule = window.CryptoModule = (() => {
-    const DB_NAME = 'freedrive_keys';
+    const DB_NAME = 'sharebox_keys';
     const STORE_NAME = 'encryption_keys';
     const DEVICE_STORE = 'device_crypto';
     const DB_VERSION = 2;
@@ -14,7 +14,7 @@ var CryptoModule = window.CryptoModule = (() => {
     function getSubtleCrypto() {
         const subtle = window.crypto?.subtle;
         if (!subtle) {
-            throw new Error('Browser encryption requires HTTPS or localhost. Open FreeDrive over HTTPS, or use http://localhost:8080.');
+            throw new Error('Browser encryption requires HTTPS or localhost. Open ShareBox over HTTPS, or use http://localhost:8080.');
         }
         return subtle;
     }
@@ -231,7 +231,7 @@ var CryptoModule = window.CryptoModule = (() => {
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
-        link.download = `freedrive-encryption-keys-${new Date().toISOString().slice(0, 10)}.json`;
+        link.download = `sharebox-encryption-keys-${new Date().toISOString().slice(0, 10)}.json`;
         document.body.appendChild(link);
         link.click();
         link.remove();

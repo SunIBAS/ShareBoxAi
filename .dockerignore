@@ -6,7 +6,7 @@ desktop/dist
 mobile/dist
 .expo
 data
-cmd/freedrive/data
+cmd/sharebox/data
 bin
 dist
 build

@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
-const web = path.resolve(__dirname, '../cmd/freedrive/web');
+const web = path.resolve(__dirname, '../cmd/sharebox/web');
 
 async function environment() {
     const storage = new Map([['fd_language', 'zh-CN']]);
@@ -63,9 +63,9 @@ function snapshot() {
         ],
         port: 18086,
         language: 'zh-CN',
-        config_path: 'E:\\app\\freedrive.json',
+        config_path: 'E:\\app\\sharebox.json',
         settings: {
-            general: { site_name: 'FreeDrive', language: 'zh-CN', default_quots_gb: 10, registration: 'invite' },
+            general: { site_name: 'ShareBox', language: 'zh-CN', default_quots_gb: 10, registration: 'invite' },
             storage: { trush_auto_empty: '30', versioning: true },
         },
         group_default_id: 'default-group',

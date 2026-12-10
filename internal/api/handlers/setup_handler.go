@@ -6,9 +6,9 @@ import (
 	"net/mail"
 	"strings"
 
-	"github.com/abdullaabdullazade/freedrive/internal/publicshare"
-	"github.com/abdullaabdullazade/freedrive/internal/repository"
-	"github.com/abdullaabdullazade/freedrive/internal/service"
+	"github.com/SunIBAS/file_driver_ai/internal/publicshare"
+	"github.com/SunIBAS/file_driver_ai/internal/repository"
+	"github.com/SunIBAS/file_driver_ai/internal/service"
 )
 
 // SetupHandler implements the first-run wizard. The admin account is created
@@ -79,7 +79,7 @@ func (h *SetupHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 	email := strings.ToLower(strings.TrimSpace(req.Email))
 	if email == "" {
-		email = "admin@freedrive.local"
+		email = "admin@sharebox.local"
 	} else if _, err := mail.ParseAddress(email); err != nil {
 		writeError(w, "邮箱格式不正确", http.StatusBadRequest)
 		return

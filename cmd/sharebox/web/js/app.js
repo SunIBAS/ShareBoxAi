@@ -670,13 +670,13 @@ const App = (() => {
                ${requiredNote}`;
 
         const phoneTrustedNote = phoneStatus.has_trusted_mobile
-            ? `<p style="margin:8px 0 0;font-size:12px;color:#2f9b57;line-height:1.45;">${I18n.t("Trusted FreeDrive mobile app detected.")}</p>`
-            : `<p style="margin:8px 0 0;font-size:12px;color:#c07a1c;line-height:1.45;">${I18n.t("No trusted mobile app signed in yet. Install FreeDrive on your phone and stay signed in.")}</p>`;
+            ? `<p style="margin:8px 0 0;font-size:12px;color:#2f9b57;line-height:1.45;">${I18n.t("Trusted ShareBox mobile app detected.")}</p>`
+            : `<p style="margin:8px 0 0;font-size:12px;color:#c07a1c;line-height:1.45;">${I18n.t("No trusted mobile app signed in yet. Install ShareBox on your phone and stay signed in.")}</p>`;
         const phoneBody = phoneEnabled
             ? `<p style="margin:0;font-size:13px;color:#2f9b57;line-height:1.45;">${I18n.t("Phone sign-in prompts are enabled.")}</p>
                ${phoneTrustedNote}
                <button type="button" class="btn btn-secondary" id="security-phone-approval-disable-btn" style="margin-top:12px;">${I18n.t("Disable phone prompts")}</button>`
-            : `<p style="margin:0 0 12px;font-size:13px;color:var(--fd-text-muted);line-height:1.45;">${I18n.t("When you sign in on a new computer or browser, FreeDrive can ask your phone to approve instead of an authenticator code. Requires the FreeDrive mobile app signed in.")}</p>
+            : `<p style="margin:0 0 12px;font-size:13px;color:var(--fd-text-muted);line-height:1.45;">${I18n.t("When you sign in on a new computer or browser, ShareBox can ask your phone to approve instead of an authenticator code. Requires the ShareBox mobile app signed in.")}</p>
                <button type="button" class="btn btn-primary" id="security-phone-approval-enable-btn">${I18n.t("Enable phone prompts")}</button>
                ${phoneTrustedNote}`;
 
@@ -1099,7 +1099,7 @@ const App = (() => {
         page.className = 'public-share-page';
         page.innerHTML = `
             <section class="public-share-card" aria-labelledby="public-share-title">
-                <div class="public-share-logo">FreeDrive</div>
+                <div class="public-share-logo"><svg class="fd-mark" viewBox="0 0 256 256" fill="none" aria-hidden="true"><defs><linearGradient id="fdmCloudShare" x1="24" y1="56" x2="188" y2="196" gradientUnits="userSpaceOnUse"><stop offset="0%" class="fdm-cloud-1"/><stop offset="55%" class="fdm-cloud-2"/><stop offset="100%" class="fdm-cloud-3"/></linearGradient><linearGradient id="fdmFolderShare" x1="72" y1="88" x2="164" y2="192" gradientUnits="userSpaceOnUse"><stop offset="0%" class="fdm-folder-1"/><stop offset="100%" class="fdm-folder-2"/></linearGradient><linearGradient id="fdmShareShare" x1="128" y1="112" x2="232" y2="196" gradientUnits="userSpaceOnUse"><stop offset="0%" class="fdm-share-1"/><stop offset="100%" class="fdm-share-2"/></linearGradient><filter id="fdmShadowShare" x="-10%" y="-10%" width="120%" height="120%"><feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.18"/></filter></defs><path d="M78 196H184C210.51 196 232 174.51 232 148C232 123.22 213.23 102.83 189.1 100.28C181.66 72.46 156.28 52 126 52C91.7 52 63.53 78.34 60.75 111.93C39.88 117.16 24 136.02 24 158.5C24 179.21 40.79 196 61.5 196H78Z" fill="url(#fdmCloudShare)"/><path d="M74 102C74 95.3726 79.3726 90 86 90H112L122 100H158C164.627 100 170 105.373 170 112V168C170 174.627 164.627 180 158 180H86C79.3726 180 74 174.627 74 168V102Z" fill="#FFFFFF" fill-opacity="0.22"/><path d="M66 116C66 109.373 71.3726 104 78 104H102L112 114H152C158.627 114 164 119.373 164 126V178C164 187.941 155.941 196 146 196H82C73.1634 196 66 188.837 66 180V116Z" fill="url(#fdmFolderShare)" filter="url(#fdmShadowShare)"/><path d="M66.75 116C66.75 109.787 71.7868 104.75 78 104.75H101.689L111.47 114.53L111.689 114.75H152C158.213 114.75 163.25 119.787 163.25 126V178C163.25 187.527 155.527 195.25 146 195.25H82C73.5777 195.25 66.75 188.422 66.75 180V116Z" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="1.5"/><path d="M126 152C126 125.49 147.49 104 174 104H186C211.405 104 232 124.595 232 150C232 175.405 211.405 196 186 196H142C133.163 196 126 188.837 126 180V152Z" fill="url(#fdmShareShare)" filter="url(#fdmShadowShare)"/><path d="M126.75 152C126.75 125.905 147.905 104.75 174 104.75H186C210.991 104.75 231.25 125.009 231.25 150C231.25 174.991 210.991 195.25 186 195.25H142C133.578 195.25 126.75 188.422 126.75 180V152Z" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="1.5"/><g class="fdm-ink" stroke-width="2.5" stroke-linecap="round" fill="none"><line x1="158" y1="152" x2="188" y2="132" stroke-opacity="0.85"/><line x1="158" y1="152" x2="188" y2="172" stroke-opacity="0.85"/><line x1="188" y1="132" x2="210" y2="152" stroke-opacity="0.55" stroke-dasharray="2 4"/><line x1="188" y1="172" x2="210" y2="152" stroke-opacity="0.55" stroke-dasharray="2 4"/></g><g transform="translate(158, 152)"><circle class="fdm-node fdm-ink" r="13" fill-opacity="0.28" stroke-width="2.2"/><circle class="fdm-dot" cy="-3" r="3.2"/><path class="fdm-ink" d="M-5.5 6.5C-5.5 3.7 -3.1 2 0 2C3.1 2 5.5 3.7 5.5 6.5" stroke-width="2.2" stroke-linecap="round"/></g><g transform="translate(188, 132)"><circle class="fdm-node fdm-ink" r="12" fill-opacity="0.28" stroke-width="2.2"/><circle class="fdm-dot" cy="-2.8" r="3"/><path class="fdm-ink" d="M-5 6C-5 3.5 -2.8 1.8 0 1.8C2.8 1.8 5 3.5 5 6" stroke-width="2" stroke-linecap="round"/></g><g transform="translate(188, 172)"><circle class="fdm-node fdm-ink" r="12" fill-opacity="0.28" stroke-width="2.2"/><circle class="fdm-dot" cy="-2.8" r="3"/><path class="fdm-ink" d="M-5 6C-5 3.5 -2.8 1.8 0 1.8C2.8 1.8 5 3.5 5 6" stroke-width="2" stroke-linecap="round"/></g><circle class="fdm-dot" cx="212" cy="152" r="4"/></svg>ShareBox</div>
                 <h1 id="public-share-title">${I18n.t("Encrypted file")}</h1>
                 <p>${I18n.t("The decryption key stays in this link and is never sent to the server.")}</p>
                 <input id="public-share-password" type="password" placeholder="${I18n.t("Link password, if required")}" autocomplete="off">
@@ -1132,7 +1132,7 @@ const App = (() => {
                     await response.arrayBuffer(), key, CryptoModule.base64ToUint8(iv),
                 );
                 const disposition = response.headers.get('Content-Disposition') || '';
-                const fileName = (dispositionFilename(disposition) || 'freedrive-download').replace(/[\\/\r\n]/g, '_');
+                const fileName = (dispositionFilename(disposition) || 'sharebox-download').replace(/[\\/\r\n]/g, '_');
                 const blob = new Blob([plaintext], {
                     type: response.headers.get('X-File-Mime') || 'application/octet-stream',
                 });
@@ -1481,10 +1481,10 @@ const App = (() => {
 
         document.getElementById('help-shortcuts')?.addEventListener('click', () => FileManager.showShortcuts());
         document.getElementById('help-feedback')?.addEventListener('click', () => {
-            Components.showModal(I18n.t("Send feedback"), `<p style="margin:0;color:var(--fd-text-muted);font-size:14px;line-height:1.45;">${I18n.t("Email your administrator or open an issue in the FreeDrive repository with steps to reproduce and screenshots.")}</p>`, [{ text: 'OK', class: 'btn-primary' }]);
+            Components.showModal(I18n.t("Send feedback"), `<p style="margin:0;color:var(--fd-text-muted);font-size:14px;line-height:1.45;">${I18n.t("Email your administrator or open an issue in the ShareBox repository with steps to reproduce and screenshots.")}</p>`, [{ text: 'OK', class: 'btn-primary' }]);
         });
         document.getElementById('help-center')?.addEventListener('click', () => {
-            window.open('https://github.com/abdullaabdullazade/freedrive', '_blank', 'noopener');
+            window.open('https://github.com/SunIBAS/file_driver_ai', '_blank', 'noopener');
         });
 
         document.getElementById('shortcuts-close')?.addEventListener('click', () => {

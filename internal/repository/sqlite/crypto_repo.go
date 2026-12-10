@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/abdullaabdullazade/freedrive/internal/domain"
+	"github.com/SunIBAS/file_driver_ai/internal/domain"
 )
 
 // CryptoRepo implements repository.CryptoRepository.

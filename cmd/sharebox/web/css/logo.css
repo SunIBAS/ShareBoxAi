@@ -1,0 +1,167 @@
+/* Logo 配色
+   把 logo 的 9 个颜色槽抽成变量，`favicon.svg` 里是默认青碧的硬编码版本，
+   页面内的内联 SVG 则通过 .fdm-* 类取这里的变量，随主题一起换色。
+
+   变量含义：
+   --fd-logo-cloud-1/2/3  云朵渐变（起 / 中 / 止）
+   --fd-logo-folder-1/2   前层文件夹渐变
+   --fd-logo-share-1/2    右侧共享块渐变
+   --fd-logo-ink          人物连线与图标描边
+   --fd-logo-node         人物节点圆的底色（叠加半透明）
+
+   默认（:root）与「纯白」主题同为第一套配色「默认青碧」；其余主题各配一套。 */
+
+:root {
+  --fd-logo-cloud-1: #38bdf8;
+  --fd-logo-cloud-2: #3b82f6;
+  --fd-logo-cloud-3: #1d4ed8;
+  --fd-logo-folder-1: #67e8f9;
+  --fd-logo-folder-2: #2563eb;
+  --fd-logo-share-1: #2dd4bf;
+  --fd-logo-share-2: #059669;
+  --fd-logo-ink: #ffffff;
+  --fd-logo-node: #0f172a;
+}
+
+/* 纯白 · 默认青碧（与默认值一致，写明是为了主题切换后能回到它） */
+html[data-fd-theme="white"] {
+  --fd-logo-cloud-1: #38bdf8;
+  --fd-logo-cloud-2: #3b82f6;
+  --fd-logo-cloud-3: #1d4ed8;
+  --fd-logo-folder-1: #67e8f9;
+  --fd-logo-folder-2: #2563eb;
+  --fd-logo-share-1: #2dd4bf;
+  --fd-logo-share-2: #059669;
+  --fd-logo-ink: #ffffff;
+  --fd-logo-node: #0f172a;
+}
+
+/* 纯黑 · 夜航亮青：底色很黑，整体提亮一档才跳得出来 */
+html[data-fd-theme="black"] {
+  --fd-logo-cloud-1: #7dd3fc;
+  --fd-logo-cloud-2: #38bdf8;
+  --fd-logo-cloud-3: #2563eb;
+  --fd-logo-folder-1: #a5f3fc;
+  --fd-logo-folder-2: #0ea5e9;
+  --fd-logo-share-1: #5eead4;
+  --fd-logo-share-2: #0d9488;
+  --fd-logo-ink: #f8fafc;
+  --fd-logo-node: #020617;
+}
+
+/* 偏灰 · 钛灰：低饱和蓝灰，和灰底同一档明度 */
+html[data-fd-theme="gray"] {
+  --fd-logo-cloud-1: #8fa0b5;
+  --fd-logo-cloud-2: #5a6b80;
+  --fd-logo-cloud-3: #2e3a48;
+  --fd-logo-folder-1: #b7c3d1;
+  --fd-logo-folder-2: #66788c;
+  --fd-logo-share-1: #9aabbc;
+  --fd-logo-share-2: #3f4d5c;
+  --fd-logo-ink: #ffffff;
+  --fd-logo-node: #1b232c;
+}
+
+/* 偏黄 · 琥珀暖阳：琥珀渐变配深墨色描边，浅色块上才看得清 */
+html[data-fd-theme="warm"] {
+  --fd-logo-cloud-1: #fbd77a;
+  --fd-logo-cloud-2: #efa31f;
+  --fd-logo-cloud-3: #b86a05;
+  --fd-logo-folder-1: #fdebb8;
+  --fd-logo-folder-2: #d98f12;
+  --fd-logo-share-1: #f7c25a;
+  --fd-logo-share-2: #8f5a05;
+  --fd-logo-ink: #3a2604;
+  --fd-logo-node: #6b4203;
+}
+
+/* 暖橙 · 陶土鼠尾草：陶土色主调，共享块换成低饱和的鼠尾草绿 */
+html[data-fd-theme="claude"] {
+  --fd-logo-cloud-1: #eab79f;
+  --fd-logo-cloud-2: #d97757;
+  --fd-logo-cloud-3: #a24a28;
+  --fd-logo-folder-1: #f5d9c6;
+  --fd-logo-folder-2: #c4603f;
+  --fd-logo-share-1: #b4c9a8;
+  --fd-logo-share-2: #5c7c50;
+  --fd-logo-ink: #ffffff;
+  --fd-logo-node: #522816;
+}
+
+/* 绿 · 极光青绿：青到深绿，和主题的绿主色同源 */
+html[data-fd-theme="spotify"] {
+  --fd-logo-cloud-1: #34d399;
+  --fd-logo-cloud-2: #0d9488;
+  --fd-logo-cloud-3: #115e59;
+  --fd-logo-folder-1: #6ee7b7;
+  --fd-logo-folder-2: #0284c7;
+  --fd-logo-share-1: #22d3ee;
+  --fd-logo-share-2: #047857;
+  --fd-logo-ink: #ffffff;
+  --fd-logo-node: #042f2e;
+}
+
+/* 紫 · 紫罗兰桃：紫色主调，文件夹与共享块用桃粉与蜜橙收尾 */
+html[data-fd-theme="catppuccin"] {
+  --fd-logo-cloud-1: #cdb0f7;
+  --fd-logo-cloud-2: #9b7be0;
+  --fd-logo-cloud-3: #6845ae;
+  --fd-logo-folder-1: #f9c9d4;
+  --fd-logo-folder-2: #e4698c;
+  --fd-logo-share-1: #f7c08a;
+  --fd-logo-share-2: #d2801f;
+  --fd-logo-ink: #ffffff;
+  --fd-logo-node: #2c1c40;
+}
+
+/* 纸 · 古纸墨金：米金主调，共享块用旧书页边的苔绿 */
+html[data-fd-theme="vintage"] {
+  --fd-logo-cloud-1: #e6d3aa;
+  --fd-logo-cloud-2: #b58c4f;
+  --fd-logo-cloud-3: #6d5127;
+  --fd-logo-folder-1: #f2e5c4;
+  --fd-logo-folder-2: #9c7b45;
+  --fd-logo-share-1: #b2c4a4;
+  --fd-logo-share-2: #5f7a52;
+  --fd-logo-ink: #fffcf2;
+  --fd-logo-node: #4a3a21;
+}
+
+/* 石墨 · 曜石单色：明度阶梯的单色 logo，描边翻成深墨 */
+html[data-fd-theme="graphite"] {
+  --fd-logo-cloud-1: #f8fafc;
+  --fd-logo-cloud-2: #cbd5e1;
+  --fd-logo-cloud-3: #94a3b8;
+  --fd-logo-folder-1: #ffffff;
+  --fd-logo-folder-2: #c3cfdc;
+  --fd-logo-share-1: #e2e8f0;
+  --fd-logo-share-2: #64748b;
+  --fd-logo-ink: #0f172a;
+  --fd-logo-node: #ffffff;
+}
+
+/* 靛夜 · 靛蓝珊瑚：靛蓝主调，共享块用珊瑚红 */
+html[data-fd-theme="midnight"] {
+  --fd-logo-cloud-1: #a5b4fc;
+  --fd-logo-cloud-2: #6366f1;
+  --fd-logo-cloud-3: #4338ca;
+  --fd-logo-folder-1: #fda4af;
+  --fd-logo-folder-2: #f43f5e;
+  --fd-logo-share-1: #fb7185;
+  --fd-logo-share-2: #e11d48;
+  --fd-logo-ink: #ffffff;
+  --fd-logo-node: #1e1b4b;
+}
+
+/* ── 内联 logo 的取色规则 ──
+   stop-color / fill / stroke 都走类选择器，避免在 presentation 属性里写 var()。 */
+.fd-mark .fdm-cloud-1 { stop-color: var(--fd-logo-cloud-1); }
+.fd-mark .fdm-cloud-2 { stop-color: var(--fd-logo-cloud-2); }
+.fd-mark .fdm-cloud-3 { stop-color: var(--fd-logo-cloud-3); }
+.fd-mark .fdm-folder-1 { stop-color: var(--fd-logo-folder-1); }
+.fd-mark .fdm-folder-2 { stop-color: var(--fd-logo-folder-2); }
+.fd-mark .fdm-share-1 { stop-color: var(--fd-logo-share-1); }
+.fd-mark .fdm-share-2 { stop-color: var(--fd-logo-share-2); }
+.fd-mark .fdm-ink { stroke: var(--fd-logo-ink); }
+.fd-mark .fdm-dot { fill: var(--fd-logo-ink); }
+.fd-mark .fdm-node { fill: var(--fd-logo-node); }

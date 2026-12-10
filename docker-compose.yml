@@ -1,20 +1,21 @@
 services:
-  freedrive:
-    image: ghcr.io/abdullaabdullazade/freedrive:latest
-    container_name: freedrive
+  sharebox:
+    build: .
+    image: sharebox:local
+    container_name: sharebox
     restart: unless-stopped
-    user: "${FREEDRIVE_UID:-1000}:${FREEDRIVE_GID:-1000}"
+    user: "${SHAREBOX_UID:-1000}:${SHAREBOX_GID:-1000}"
     ports:
-      - "${FREEDRIVE_PORT:-8080}:8080"
+      - "${SHAREBOX_PORT:-8080}:8080"
     environment:
-      FREEDRIVE_PORT: 8080
-      FREEDRIVE_DATA_DIR: /app/data
+      SHAREBOX_PORT: 8080
+      SHAREBOX_DATA_DIR: /app/data
       # Runtime config (port + publicly shared directories) lives in the data volume.
-      FREEDRIVE_CONFIG: /app/data/freedrive.json
-      FREEDRIVE_JWT_SECRET: "${FREEDRIVE_JWT_SECRET:-}"
-      FREEDRIVE_MAX_UPLOAD_MB: "${FREEDRIVE_MAX_UPLOAD_MB:-10240}"
-      FREEDRIVE_TRUSTED_PROXIES: "${FREEDRIVE_TRUSTED_PROXIES:-}"
+      SHAREBOX_CONFIG: /app/data/sharebox.json
+      SHAREBOX_JWT_SECRET: "${SHAREBOX_JWT_SECRET:-}"
+      SHAREBOX_MAX_UPLOAD_MB: "${SHAREBOX_MAX_UPLOAD_MB:-10240}"
+      SHAREBOX_TRUSTED_PROXIES: "${SHAREBOX_TRUSTED_PROXIES:-}"
     volumes:
-      - "${FREEDRIVE_DATA_PATH:-./data}:/app/data:Z"
+      - "${SHAREBOX_DATA_PATH:-./data}:/app/data:Z"
       # Optional host folder to publish anonymously (add it in 管理后台 → 共享目录).
-      - "${FREEDRIVE_PUBLIC_DIR:-./shared}:/shared:Z"
+      - "${SHAREBOX_PUBLIC_DIR:-./shared}:/shared:Z"

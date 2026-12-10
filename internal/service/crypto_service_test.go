@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/abdullaabdullazade/freedrive/internal/domain"
-	"github.com/abdullaabdullazade/freedrive/internal/repository/sqlite"
+	"github.com/SunIBAS/file_driver_ai/internal/domain"
+	"github.com/SunIBAS/file_driver_ai/internal/repository/sqlite"
 )
 
 func setupCryptoTest(t *testing.T) (*CryptoService, *sqlite.CryptoRepo, *sqlite.FileRepo, *sqlite.UserRepo, context.Context, string) {

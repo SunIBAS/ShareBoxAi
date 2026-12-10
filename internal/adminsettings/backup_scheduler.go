@@ -19,7 +19,7 @@ func RunSettingsBackup() (string, error) {
 
 	data := load()
 	now := time.Now()
-	fileName := "freedrive-backup-" + now.Format("20060102-150405") + ".json"
+	fileName := "sharebox-backup-" + now.Format("20060102-150405") + ".json"
 	fullPath := filepath.Join(location, fileName)
 	payload := map[string]interface{}{
 		"created_at": now.UTC().Format(time.RFC3339),

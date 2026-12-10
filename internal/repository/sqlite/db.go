@@ -23,7 +23,7 @@ func New(dataDir string) (*DB, error) {
 		return nil, fmt.Errorf("create data dir: %w", err)
 	}
 
-	dbPath := filepath.Join(dataDir, "freedrive.db")
+	dbPath := filepath.Join(dataDir, "sharebox.db")
 	dsn := fmt.Sprintf("file:%s?_journal_mode=WAL&_busy_timeout=5000&_foreign_keys=ON&_synchronous=NORMAL", dbPath)
 
 	// Writer connection (single writer for SQLite)

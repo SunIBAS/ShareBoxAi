@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/abdullaabdullazade/freedrive/internal/adminsettings"
-	"github.com/abdullaabdullazade/freedrive/internal/api/middleware"
-	"github.com/abdullaabdullazade/freedrive/internal/domain"
-	"github.com/abdullaabdullazade/freedrive/internal/service"
+	"github.com/SunIBAS/file_driver_ai/internal/adminsettings"
+	"github.com/SunIBAS/file_driver_ai/internal/api/middleware"
+	"github.com/SunIBAS/file_driver_ai/internal/domain"
+	"github.com/SunIBAS/file_driver_ai/internal/service"
 	"github.com/go-chi/chi/v5"
 )
 

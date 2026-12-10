@@ -301,7 +301,7 @@ const Upload = (() => {
         try {
             const cryptoModule = window.CryptoModule;
             if (!window.CryptoSync?.requireReadyForUpload) {
-                throw new Error('Encryption key sync is unavailable. Reload FreeDrive and sign in again.');
+                throw new Error('Encryption key sync is unavailable. Reload ShareBox and sign in again.');
             }
             try {
                 CryptoSync.requireReadyForUpload();
@@ -315,7 +315,7 @@ const Upload = (() => {
                 }
             }
             const canEncrypt = Boolean(cryptoModule?.canEncrypt?.() && cryptoModule?.generateKey);
-            if (!canEncrypt) throw new Error('Secure browser encryption is unavailable. Use HTTPS or the FreeDrive desktop app.');
+            if (!canEncrypt) throw new Error('Secure browser encryption is unavailable. Use HTTPS or the ShareBox desktop app.');
 
             statusEl.textContent = I18n.t("Uploading...");
 

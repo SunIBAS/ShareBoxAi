@@ -1,10 +1,10 @@
 # 主题与配色规范
 
-这份文档说明 FreeDrive 前端配色的规则：现在有哪些色、颜色怎么分层、改样式时必须遵守什么、新增主题按什么步骤做、怎么验证。目标是让"下一套主题"不用重新试错。
+这份文档说明云盒前端配色的规则：现在有哪些色、颜色怎么分层、改样式时必须遵守什么、新增主题按什么步骤做、怎么验证。目标是让"下一套主题"不用重新试错。
 
 ## 一、颜色的唯一来源
 
-所有颜色都来自 `cmd/freedrive/web/css/themes.css` 里每个主题块定义的 CSS 变量，其余样式表（`main.css`、`components.css`、`drive-clone.css`、`admin.css`）里的写死颜色都算技术债，需要在 `themes.css` 里覆盖。
+所有颜色都来自 `cmd/sharebox/web/css/themes.css` 里每个主题块定义的 CSS 变量，其余样式表（`main.css`、`components.css`、`drive-clone.css`、`admin.css`）里的写死颜色都算技术债，需要在 `themes.css` 里覆盖。
 
 ### token 清单
 
@@ -69,7 +69,8 @@ theme 选择存在 `localStorage` 的 `fd_theeme`，`<head>` 里的小脚本在�
 2. 映射：`--fd-bg`←background；`--fd-bg-soft`←sidebar（画布要压深一档）；`--fd-bg-elev`←card；`--fd-bg-elev-2`←popover 或 muted 的抬升版；`--fd-text`←foreground；`--fd-text-muted`←muted-foreground；`--fd-border`←border；`--fd-accent`←primary；`--fd-accent-dark`←深一档；`--fd-accent-soft`←primary 的 14% 透明；`--fd-hover`、`--fd-selected` 由 secondary / primary 派生。
 3. 定 `color-scheme`；深色主题把它加进 `app.js` 的 `DARK_THEMES`，并给 `--fd-on-accent` 一个深墨值。
 4. 在 `index.html` 的两处色卡（顶栏下拉与登录页角落）各加一项 `data-theme="<id>"`，并在 `<head>` 预加载脚本的白名单里加上它。
-5. 跑第七节的检查。
+5. 在 `logo.css` 里给这套主题补一版 `--fd-logo-*`（不补就沿用默认青碧）；深色或高饱和主题至少校一遍 logo 描边在上面是否看得清。
+6. 跑第七节的检查。
 
 ## 七、怎么验证（不靠肉眼）
 
@@ -86,3 +87,32 @@ theme 选择存在 `localStorage` 的 `fd_theeme`，`<head>` 里的小脚本在�
 
 - 编辑器与查看器工具栏的部分图标还没有内联 SVG（目前只有 close/undo/redo/search/download/image/link/code/circle/chart/bold/italic/underline/title/arrow/account/campaign/edit 这批有兜底），其余会显示成小字标签。
 - `docs/index.html`（项目落地页）是独立页面，没有接入这套 token。
+
+## 九、Logo 配色
+
+logo 是一个独立的 SVG 标记（云朵 + 前层文件夹 + 右侧共享节点，含人物连线）。它有两个形态：
+
+- `cmd/sharebox/web/favicon.svg`（`docs/favicon.svg` 是同一份副本）：标签页与 README 用的独立文件，颜色写死成默认「青碧」，带一块深色圆角底板，16px 下也能看出轮廓。
+- 页面内的内联 SVG：只写 `.fdm-*` 类，不写颜色，由 `cmd/sharebox/web/css/logo.css` 的 `--fd-logo-*` 变量取色，所以切主题时 logo 一起换。
+
+九个颜色槽：`cloud-1/2/3`（云朵渐变起 / 中 / 止）、`folder-1/2`（前层文件夹）、`share-1/2`（右侧共享块）、`ink`（人物连线与描边）、`node`（人物节点圆底色，叠 28% 透明）。
+
+| 主题 | 配色名 | 云朵 → 文件夹 → 共享块 | 描边 | 备注 |
+| --- | --- | --- | --- | --- |
+| `white`（默认） | 默认青碧 | 天蓝 → 浅青 / 宝蓝 → 青绿 / 翠绿 | 白 | 与 `favicon.svg` 完全一致，是基准色 |
+| `black` | 夜航亮青 | 亮天蓝 → 蔚蓝 / 冰青 → 青绿 | 近白 | 底色很黑，整体提亮一档 |
+| `gray` | 钛灰 | 蓝灰 → 深蓝灰 / 冷灰 → 石板灰 | 白 | 低饱和，和灰底同明度 |
+| `warm` | 琥珀暖阳 | 蜜黄 → 琥珀 / 浅琥珀 → 焦糖 | 深墨 | 浅黄块上白描边不可读，翻成深墨 |
+| `claude` | 陶土鼠尾草 | 陶土橙 → 赭石 / 杏色 → 陶红 / 鼠尾草绿 | 白 | 与主题的暖橙主色同源，共享块换绿做区分 |
+| `spotify` | 极光青绿 | 薄荷绿 → 深青 / 青绿 → 湖蓝 / 青 → 深绿 | 白 | 和主题的绿主色同源 |
+| `catppuccin` | 紫罗兰桃 | 淡紫 → 紫罗兰 / 桃粉 → 玫红 / 蜜橙 | 白 | 紫色主调，末尾用桃与橙收 |
+| `vintage` | 古纸墨金 | 米金 → 古铜 / 旧纸 → 棕金 / 苔绿 | 米白 | 纸主题，共享块取旧书页边的苔绿 |
+| `graphite` | 曜石单色 | 白 → 浅灰 / 白 → 银灰 / 浅灰 → 石板 | 深墨 | 明度阶梯的单色版本，描边翻成深墨 |
+| `midnight` | 靛蓝珊瑚 | 淡靛 → 靛蓝 / 浅珊瑚 → 玫红 / 珊瑚 → 绯红 | 白 | 靛夜底上高饱和，小尺寸偏红是正常的 |
+
+两条经验：
+
+- 描边（`ink`）不是永远白色。浅色且亮的形状（`warm` 的琥珀、`graphite` 的银白）必须换成深墨，否则人物连线在形状上等于消失。
+- 深色主题的云朵要提亮一档（`black`、`midnight`），否则边缘会融进页面底色。
+
+验证方式：在页面里读 `getComputedStyle(某 stop).stopColor` 与 `getComputedStyle(.fdm-ink).stroke`，十套主题逐个对照上表；不要只看截图，缩放后小尺寸容易看走眼。

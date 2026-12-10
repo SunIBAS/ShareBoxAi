@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/abdullaabdullazade/freedrive/internal/adminsettings"
+	"github.com/SunIBAS/file_driver_ai/internal/adminsettings"
 )
 
 func withSiteLanguage(t *testing.T, language string) {
@@ -74,7 +74,7 @@ func TestEnglishSitesKeepSourceText(t *testing.T) {
 
 func TestChineseSitesTranslateServerMessages(t *testing.T) {
 	withSiteLanguage(t, "zh_CN")
-	if got := T("Your FreeDrive sign-in code"); got != "你的 FreeDrive 登录验证码" {
+	if got := T("Your ShareBox sign-in code"); got != "你的云盒登录验证码" {
 		t.Fatalf("subject = %q", got)
 	}
 	if got := Role(" admin "); got != "管理员" {
@@ -97,9 +97,9 @@ func TestChineseSitesTranslateServerMessages(t *testing.T) {
 }
 
 func TestBuildMessageEncodesNonASCIIHeadersAndBody(t *testing.T) {
-	subject := "你的 FreeDrive 登录验证码"
+	subject := "你的云盒登录验证码"
 	body := "你好：\n\n验证码：123456\n" + strings.Repeat("长", 120) + "\n"
-	raw := buildMessage("noreply@example.com", "FreeDrive 网盘", "user@example.com", subject, body)
+	raw := buildMessage("noreply@example.com", "云盒", "user@example.com", subject, body)
 	message, err := mail.ReadMessage(bytes.NewReader(raw))
 	if err != nil {
 		t.Fatal(err)
@@ -116,7 +116,7 @@ func TestBuildMessageEncodesNonASCIIHeadersAndBody(t *testing.T) {
 		t.Fatalf("subject decoded to %q (%v)", got, err)
 	}
 	from, err := message.Header.AddressList("From")
-	if err != nil || from[0].Name != "FreeDrive 网盘" || from[0].Address != "noreply@example.com" {
+	if err != nil || from[0].Name != "云盒" || from[0].Address != "noreply@example.com" {
 		t.Fatalf("from = %v (%v)", from, err)
 	}
 	if message.Header.Get("Content-Transfer-Encoding") != "quoted-printable" {

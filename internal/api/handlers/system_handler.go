@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/abdullaabdullazade/freedrive/internal/adminsettings"
-	"github.com/abdullaabdullazade/freedrive/internal/appctl"
-	"github.com/abdullaabdullazade/freedrive/internal/publicshare"
+	"github.com/SunIBAS/file_driver_ai/internal/adminsettings"
+	"github.com/SunIBAS/file_driver_ai/internal/appctl"
+	"github.com/SunIBAS/file_driver_ai/internal/publicshare"
 )
 
 // SystemHandler exposes the runtime configuration file and the restart action

@@ -14,13 +14,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/abdullaabdullazade/freedrive/internal/adminsettings"
-	"github.com/abdullaabdullazade/freedrive/internal/api/middleware"
-	"github.com/abdullaabdullazade/freedrive/internal/domain"
-	"github.com/abdullaabdullazade/freedrive/internal/email"
-	"github.com/abdullaabdullazade/freedrive/internal/repository"
-	"github.com/abdullaabdullazade/freedrive/internal/service"
-	"github.com/abdullaabdullazade/freedrive/internal/storage"
+	"github.com/SunIBAS/file_driver_ai/internal/adminsettings"
+	"github.com/SunIBAS/file_driver_ai/internal/api/middleware"
+	"github.com/SunIBAS/file_driver_ai/internal/domain"
+	"github.com/SunIBAS/file_driver_ai/internal/email"
+	"github.com/SunIBAS/file_driver_ai/internal/repository"
+	"github.com/SunIBAS/file_driver_ai/internal/service"
+	"github.com/SunIBAS/file_driver_ai/internal/storage"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -324,9 +324,9 @@ func (h *AdminHandler) Send2FAReminder(w http.ResponseWriter, r *http.Request) {
 		if user.Suspended || service.HasConfigured2FA(&user) || strings.TrimSpace(user.Email) == "" {
 			continue
 		}
-		subject := email.T("Enable two-factor authentication on FreeDrive")
+		subject := email.T("Enable two-factor authentication on ShareBox")
 		body := fmt.Sprintf(
-			email.T("Hello %s,\n\nYour FreeDrive administrator recommends enabling two-factor authentication for your account (authenticator app or email codes).\n\nSign in to FreeDrive, open Security from your profile menu, and set up an authenticator app or turn on email two-factor authentication.\n"),
+			email.T("Hello %s,\n\nYour ShareBox administrator recommends enabling two-factor authentication for your account (authenticator app or email codes).\n\nSign in to ShareBox, open Security from your profile menu, and set up an authenticator app or turn on email two-factor authentication.\n"),
 			chooseReminderName(user.Username, user.Email),
 		)
 		if err := email.SendFromSettings(user.Email, subject, body); err != nil {
@@ -560,11 +560,11 @@ func (h *AdminHandler) CreateInvite(w http.ResponseWriter, r *http.Request) {
 			emailError = "smtp settings are incomplete: set server, port and from address in admin settings"
 		} else {
 			displayName := chooseDisplayName("", recipient)
-			subject := email.T("You're invited to FreeDrive")
+			subject := email.T("You're invited to ShareBox")
 			message := strings.TrimSpace(req.Message)
 
 			body := fmt.Sprintf(
-				email.T("Hello %s,\n\nYou've been invited to join FreeDrive.\n\nInvite link:\n%s\n\nEmail (required): %s\nUser group: %s\nQuota: %.1f GB\n"),
+				email.T("Hello %s,\n\nYou've been invited to join ShareBox.\n\nInvite link:\n%s\n\nEmail (required): %s\nUser group: %s\nQuota: %.1f GB\n"),
 				displayName,
 				inviteURL,
 				inviteEmail,
@@ -687,9 +687,9 @@ func (h *AdminHandler) ResendInvite(w http.ResponseWriter, r *http.Request) {
 	if quota <= 0 {
 		quota = 10737418240
 	}
-	subject := email.T("FreeDrive Invite Link (Resent)")
+	subject := email.T("ShareBox Invite Link (Resent)")
 	body := fmt.Sprintf(
-		email.T("Hello %s,\n\nYour FreeDrive invite link has been resent.\n\nInvite link:\n%s\n\nEmail (required): %s\nUser group: %s\nQuota: %.1f GB\n"),
+		email.T("Hello %s,\n\nYour ShareBox invite link has been resent.\n\nInvite link:\n%s\n\nEmail (required): %s\nUser group: %s\nQuota: %.1f GB\n"),
 		chooseDisplayName("", recipient),
 		inviteURL,
 		recipientEmail,
@@ -848,9 +848,9 @@ func (h *AdminHandler) SendPasswordReset(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	resetURL := fmt.Sprintf("%s/reset-password?token=%s&email=%s", siteURL, token, url.QueryEscape(user.Email))
-	subject := email.T("FreeDrive Password Reset")
+	subject := email.T("ShareBox Password Reset")
 	body := fmt.Sprintf(
-		email.T("Hello %s,\n\nA password reset was requested for your FreeDrive account.\n\nReset link:\n%s\n\nIf you did not request this, you can ignore this email.\n"),
+		email.T("Hello %s,\n\nA password reset was requested for your ShareBox account.\n\nReset link:\n%s\n\nIf you did not request this, you can ignore this email.\n"),
 		chooseDisplayName(user.Username, user.Email),
 		resetURL,
 	)
@@ -892,8 +892,8 @@ func (h *AdminHandler) TestEmail(w http.ResponseWriter, r *http.Request) {
 	if err := email.Send(
 		cfg,
 		req.ToAddress,
-		email.T("FreeDrive Test Email"),
-		email.T("This is a test email sent from your FreeDrive Admin Panel.\nIf you received this, your SMTP configuration is correct!\n"),
+		email.T("ShareBox Test Email"),
+		email.T("This is a test email sent from your ShareBox Admin Panel.\nIf you received this, your SMTP configuration is correct!\n"),
 	); err != nil {
 		writeError(w, "failed to send email: "+err.Error(), http.StatusInternalServerError)
 		return

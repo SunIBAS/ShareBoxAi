@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/abdullaabdullazade/freedrive/internal/api/middleware"
-	"github.com/abdullaabdullazade/freedrive/internal/service"
+	"github.com/SunIBAS/file_driver_ai/internal/api/middleware"
+	"github.com/SunIBAS/file_driver_ai/internal/service"
 	"github.com/go-chi/chi/v5"
 )
 

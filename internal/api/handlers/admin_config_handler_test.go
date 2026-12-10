@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/abdullaabdullazade/freedrive/internal/domain"
+	"github.com/SunIBAS/file_driver_ai/internal/domain"
 )
 
 // every capabality in the catalogue must render a chinese label, and the labels

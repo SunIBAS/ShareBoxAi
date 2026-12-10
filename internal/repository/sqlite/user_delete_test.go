@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/abdullaabdullazade/freedrive/internal/domain"
+	"github.com/SunIBAS/file_driver_ai/internal/domain"
 	"github.com/google/uuid"
 )
 

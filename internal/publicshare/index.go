@@ -17,7 +17,7 @@ import (
 // through the mount API), so a search can match items inside them too.
 const (
 	// DefaultIndexInterval is how often the background scheduler rebuilds every
-	// enabled mount. FREEDRIVE_MOUNT_INDEX_INTERVAL overrides it.
+	// enabled mount. SHAREBOX_MOUNT_INDEX_INTERVAL overrides it.
 	DefaultIndexInterval = 5 * time.Minute
 	// minIndexInterval keeps a misconfigured environment from constantly
 	// stat-ing large directory trees.
@@ -94,7 +94,7 @@ func StartIndex(ctx context.Context) {
 }
 
 func indexInterval() time.Duration {
-	raw := strings.TrimSpace(os.Getenv("FREEDRIVE_MOUNT_INDEX_INTERVAL"))
+	raw := strings.TrimSpace(os.Getenv("SHAREBOX_MOUNT_INDEX_INTERVAL"))
 	if raw == "" {
 		return DefaultIndexInterval
 	}

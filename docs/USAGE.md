@@ -1,8 +1,8 @@
-# FreeDrive 使用说明
+# 云盒使用说明
 
-这份说明面向两种人：把 `release\` 包拿去部署的使用者，以及在本仓库里改代码、需要自己起服务的开发者。两条路线的服务本体是同一个二进制：前端（html / css / js / 语言包）已内嵌，运行期只依赖一个 `freedrive.json` 和一个数据目录。
+这份说明面向两种人：把 `release\` 包拿去部署的使用者，以及在本仓库里改代码、需要自己起服务的开发者。两条路线的服务本体是同一个二进制：前端（html / css / js / 语言包）已内嵌，运行期只依赖一个 `sharebox.json` 和一个数据目录。
 
-- 服务端口：默认 `18086`（`release\` 包）；从源码直接跑、且没有配置文件时回落 `FREEDRIVE_PORT`（默认 `8080`）。
+- 服务端口：默认 `18086`（`release\` 包）；从源码直接跑、且没有配置文件时回落 `SHAREBOX_PORT`（默认 `8080`）。
 - 数据目录：默认当前工作目录下的 `data\`。
 - 首次使用：先启动服务，再用浏览器打开 `/setup` 建管理员，不需要在启动前准备账号。
 
@@ -10,9 +10,9 @@
 
 ### 1. release 包（最省事）
 
-`release\` 目录里四样东西：`freedrive.exe`、`freedrive.json`、`data\`（首次启动自动生成）、`START.txt`。
+`release\` 目录里四样东西：`sharebox.exe`、`sharebox.json`、`data\`（首次启动自动生成）、`START.txt`。
 
-在资源管理器里双击 `freedrive.exe`，或者在该目录下执行 `freedrive.exe`，窗口里会打印：
+在资源管理器里双击 `sharebox.exe`，或者在该目录下执行 `sharebox.exe`，窗口里会打印：
 
 ```
 Server: http://localhost:18086
@@ -21,29 +21,29 @@ Data:   .\data
 
 配置文件和数据目录都按**当前工作目录**解析，所以「双击 exe」和「在该目录下命令行启动」是等价的；从别处启动要先 `cd` 进包目录，或者用环境变量把路径指定成绝对路径（见第五节）。
 
-把 `release\` 整个目录拷到别的机器，同样双击就能跑，端口、语言、共享目录都跟着 `freedrive.json` 走。
+把 `release\` 整个目录拷到别的机器，同样双击就能跑，端口、语言、共享目录都跟着 `sharebox.json` 走。
 
 ### 2. 从源码启动
 
 在仓库根目录：
 
 ```
-go run ./cmd/freedrive
+go run ./cmd/sharebox
 ```
 
-仓库根没有 `freedrive.json` 时，服务会以 `FREEDRIVE_PORT`（默认 8080）为端口写出一个默认配置文件，所以第一次启动直接用 `http://localhost:8080/setup`。想和 release 包一致用 18086，先建好 `freedrive.json` 再启动，或者设 `FREEDRIVE_PORT=18086`。
+仓库根没有 `sharebox.json` 时，服务会以 `SHAREBOX_PORT`（默认 8080）为端口写出一个默认配置文件，所以第一次启动直接用 `http://localhost:8080/setup`。想和 release 包一致用 18086，先建好 `sharebox.json` 再启动，或者设 `SHAREBOX_PORT=18086`。
 
-### 3. 双击打包：`build.bat` → `build\FreeDrive.zip`
+### 3. 双击打包：`build.bat` → `build\云盒.zip`
 
 仓库根的 `build.bat` 是**发布打包流水线**，双击就跑完整五步，每步打印一行进度：
 
-1. **结束旧进程。** `taskkill /f /im freedrive.exe`。运行中的 exe 只能改名不能覆盖，所以先停；没有进程在跑时这一步返回非零，属于正常情况。
-2. **打包前端。** 前端（`cmd\freedrive\web\` 的 html / css / js / 语言包）由 `//go:embed` 在编译时内嵌进 exe，所以这一步是"让前端可被嵌入"：先确认 `web\index.html` 在，再把 `web\js\*.js` 逐个 `node --check`，语法错就在这里点名是哪个文件，不必等一次完整编译失败。
-3. **打包 go。** `go build -trimpath -ldflags="-s -w" -o build\freedrive.exe .\cmd\freedrive`，剥符号后约 25 MB（不剥约 31 MB）。
-4. **整合资源。** 把 exe、`scripts\START-release.txt` 复成的 `START.txt`、以及一份全新默认 `freedrive.json`（端口 18086 / `zh-CN` / 无挂载）放进暂存目 `build\pkg\`，再逐项回查是否都在。同一个 exe 同时替换 `release\freedrive.exe`，所以 `release\` 仍是可直接双击运行的那一份；但 `release\freedrive.json` 与 `release\data\` 一律不碰——里面是真实端口、挂载与文件库，绝不能进发布包。
-5. **生成压缩包。** 用 `Compress-Archive` 写成 `build\FreeDrive.zip`，只含 `freedrive.exe`、`freedrive.json`、`START.txt` 三项；成功时结尾打印 `OK: build\FreeDrive.zip`。
+1. **结束旧进程。** `taskkill /f /im sharebox.exe`。运行中的 exe 只能改名不能覆盖，所以先停；没有进程在跑时这一步返回非零，属于正常情况。
+2. **打包前端。** 前端（`cmd\sharebox\web\` 的 html / css / js / 语言包）由 `//go:embed` 在编译时内嵌进 exe，所以这一步是"让前端可被嵌入"：先确认 `web\index.html` 在，再把 `web\js\*.js` 逐个 `node --check`，语法错就在这里点名是哪个文件，不必等一次完整编译失败。
+3. **打包 go。** `go build -trimpath -ldflags="-s -w" -o build\sharebox.exe .\cmd\sharebox`，剥符号后约 25 MB（不剥约 31 MB）。
+4. **整合资源。** 把 exe、`scripts\START-release.txt` 复成的 `START.txt`、以及一份全新默认 `sharebox.json`（端口 18086 / `zh-CN` / 无挂载）放进暂存目 `build\pkg\`，再逐项回查是否都在。同一个 exe 同时替换 `release\sharebox.exe`，所以 `release\` 仍是可直接双击运行的那一份；但 `release\sharebox.json` 与 `release\data\` 一律不碰——里面是真实端口、挂载与文件库，绝不能进发布包。
+5. **生成压缩包。** 用 `Compress-Archive` 写成 `build\云盒.zip`，只含 `sharebox.exe`、`sharebox.json`、`START.txt` 三项；成功时结尾打印 `OK: build\云盒.zip`。
 
-脚本**不再启动本地服务**：编完就出发布物，要跑的时候自己双击 `release\freedrive.exe`。所以改完前端或后端，双击一次 `build.bat`，重新开一下 `release\freedrive.exe`，浏览器刷新就能看到新版本。
+脚本**不再启动本地服务**：编完就出发布物，要跑的时候自己双击 `release\sharebox.exe`。所以改完前端或后端，双击一次 `build.bat`，重新开一下 `release\sharebox.exe`，浏览器刷新就能看到新版本。
 
 ### 4. 首次建号
 
@@ -87,7 +87,7 @@ go run ./cmd/freedrive
 
 登录后左侧边栏把功能分成几块：我的云盘（文件与文件夹）、回收站、共享（与我共享的 / 我分享出去的 / 分享链接）、活动记录、以及管理员的「公共共享」入口。
 
-上传支持按钮选文件与拖拽，文件夹可以逐层新建。单文件大小上限取「环境变量 `FREEDRIVE_MAX_UPLOAD_MB`（默认 5120 MB）」与「后台设置里的单文件上限」中较大的一个。
+上传支持按钮选文件与拖拽，文件夹可以逐层新建。单文件大小上限取「环境变量 `SHAREBOX_MAX_UPLOAD_MB`（默认 5120 MB）」与「后台设置里的单文件上限」中较大的一个。
 
 文件条目点开就是查看器：图片、视频、音频、PDF 和文本（含 markdown、JSON、代码）就地预览，其他类型回退成下载。文本类可以在查看器里直接改并保存。
 
@@ -135,9 +135,9 @@ go run ./cmd/freedrive
 
 ## 五、配置文件与环境变量
 
-### `freedrive.json`
+### `sharebox.json`
 
-运行时配置文件，默认在**当前工作目录**下，可用 `FREEDRIVE_CONFIG` 指定绝对路径。它优先于环境变量，所以后台改完端口重启就能生效。手写的最小版本：
+运行时配置文件，默认在**当前工作目录**下，可用 `SHAREBOX_CONFIG` 指定绝对路径。它优先于环境变量，所以后台改完端口重启就能生效。手写的最小版本：
 
 ```json
 {
@@ -153,13 +153,13 @@ go run ./cmd/freedrive
 
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
-| `FREEDRIVE_CONFIG` | 当前目录的 `freedrive.json` | 配置文件的绝对路径 |
-| `FREEDRIVE_PORT` | `8080` | 仅在没有配置文件时作为初始端口；配置文件里的 `port` 优先 |
-| `FREEDRIVE_DATA_DIR` | `./data` | 数据目录：数据库、blobs、密钥 |
-| `FREEDRIVE_JWT_SECRET` | 空（自动生成） | 会话签名密钥。留空会生成并写入 `data\jwt_secret.key`；手工指定须不少于 32 字符，不能沿用示例值 |
-| `FREEDRIVE_MAX_UPLOAD_MB` | `5120` | 单文件上传上限（MB） |
-| `FREEDRIVE_LANGUAGE` | `zh-CN` | 初始界面语言 |
-| `FREEDRIVE_ADMIN_EMAIL` / `FREEDRIVE_ADMIN_PASSWORD` | 空 | 兼容旧部署用；现在管理员在 `/setup` 建，不需要这两项 |
+| `SHAREBOX_CONFIG` | 当前目录的 `sharebox.json` | 配置文件的绝对路径 |
+| `SHAREBOX_PORT` | `8080` | 仅在没有配置文件时作为初始端口；配置文件里的 `port` 优先 |
+| `SHAREBOX_DATA_DIR` | `./data` | 数据目录：数据库、blobs、密钥 |
+| `SHAREBOX_JWT_SECRET` | 空（自动生成） | 会话签名密钥。留空会生成并写入 `data\jwt_secret.key`；手工指定须不少于 32 字符，不能沿用示例值 |
+| `SHAREBOX_MAX_UPLOAD_MB` | `5120` | 单文件上传上限（MB） |
+| `SHAREBOX_LANGUAGE` | `zh-CN` | 初始界面语言 |
+| `SHAREBOX_ADMIN_EMAIL` / `SHAREBOX_ADMIN_PASSWORD` | 空 | 兼容旧部署用；现在管理员在 `/setup` 建，不需要这两项 |
 
 ### 数据目录
 
@@ -171,29 +171,29 @@ go run ./cmd/freedrive
 
 四套配色：纯白（默认）、纯黑、偏灰、偏黄。登录后是顶栏右侧的调色盘按钮，登录页上也有四块色卡，未登录也能直接选；`/public` 的访客页同样有入口，窄屏也不隐藏。选择存在浏览器本地，刷新不会闪回白底，换浏览器才需要重选。
 
-主题颜色全部走 `cmd/freedrive/web/css/themes.css` 里的 token，四套的正文与底色对比度都在 4.5:1 以上。输入框、下拉、多行文本统一 40px 高、10px 圆角、聚焦时三像素光环，跟随主题。
+主题颜色全部走 `cmd/sharebox/web/css/themes.css` 里的 token，四套的正文与底色对比度都在 4.5:1 以上。输入框、下拉、多行文本统一 40px 高、10px 圆角、聚焦时三像素光环，跟随主题。
 
 ## 七、运维
 
 **停服务。** 服务窗口里按 Ctrl+C，或者直接关窗口；服务会优雅停机（先关监听、再收尾）。双击 `build.bat` 打包时第一步也会先把它停掉。查端口占用可以用 `Get-NetTcpConnection -State Listen`，Windows 上也可以用 `netstat -ano | findstr :18086`。
 
-**改端口。** 两条路：改 `freedrive.json` 的 `port` 后重启；或者在管理后台的「共享目录」段里改端口（同一段里也有界面语言）并「保存并重启服务」，进程会原地起一个新副本，浏览器刷新即可（它会等旧端口释放之后再监听，所以不用手动等）。
+**改端口。** 两条路：改 `sharebox.json` 的 `port` 后重启；或者在管理后台的「共享目录」段里改端口（同一段里也有界面语言）并「保存并重启服务」，进程会原地起一个新副本，浏览器刷新即可（它会等旧端口释放之后再监听，所以不用手动等）。
 
-**升级。** 拉新代码后双击 `build.bat`：停旧进程、校验并内嵌前端、编 go、整合资源、出 `build\FreeDrive.zip`。`release\freedrive.exe` 会被同一份新快照替换（所以 `release\` 仍可直接双击运行），而 `release\` 里的 `freedrive.json` 和 `data\` 不会被覆盖，账号与文件都在。
+**升级。** 拉新代码后双击 `build.bat`：停旧进程、校验并内嵌前端、编 go、整合资源、出 `build\云盒.zip`。`release\sharebox.exe` 会被同一份新快照替换（所以 `release\` 仍可直接双击运行），而 `release\` 里的 `sharebox.json` 和 `data\` 不会被覆盖，账号与文件都在。
 
-**备份。** 后台可以手动「立即备份」、查看备份列表、下载、从备份恢复、删除旧备份。定时备份默认是**关闭**的，开了之后按设置的周期（每天 / 每周一 / 每月 1 号）和时间（默认 03:00）跑，而且**只备份设置快照，不含文件本体**。真正的整体备份就是拷 `data\` 整个目录。注意备份位置默认值是 `/var/lib/freedrive/backups`，Windows 上要改成本地路径（例如 `D:\freedrive-backups`），否则备份会失败。
+**备份。** 后台可以手动「立即备份」、查看备份列表、下载、从备份恢复、删除旧备份。定时备份默认是**关闭**的，开了之后按设置的周期（每天 / 每周一 / 每月 1 号）和时间（默认 03:00）跑，而且**只备份设置快照，不含文件本体**。真正的整体备份就是拷 `data\` 整个目录。注意备份位置默认值是 `/var/lib/sharebox/backups`，Windows 上要改成本地路径（例如 `D:\sharebox-backups`），否则备份会失败。
 
-**迁移。** 把 `freedrive.exe`、`freedrive.json`、`data\` 三样一起拷到新机器，双击即可，端口与账号都跟着走。
+**迁移。** 把 `sharebox.exe`、`sharebox.json`、`data\` 三样一起拷到新机器，双击即可，端口与账号都跟着走。
 
 **危险操作。** 后台危险区里可以清空回收站、清掉重复文件、以及抹掉全部数据。抹数据不可恢复，操作前先拷 `data\`。
 
 ## 八、常见问题
 
-**启动窗口一闪而过 / 报 `Failed to listen on port`。** 端口被别的程序占了，改 `freedrive.json` 的 `port`，或先停掉旧实例。Windows 上 8080 常被其它软件占用，所以 release 包默认用 18086。
+**启动窗口一闪而过 / 报 `Failed to listen on port`。** 端口被别的程序占了，改 `sharebox.json` 的 `port`，或先停掉旧实例。Windows 上 8080 常被其它软件占用，所以 release 包默认用 18086。
 
-**改了 exe 打开还是旧界面。** 旧进程还在跑，新 exe 根本没起来。双击 `build.bat` 打包时第一步会先停掉旧进程，打包完再手动双击 `release\freedrive.exe` 起新的；或者确认端口上的进程是不是刚起的那个。
+**改了 exe 打开还是旧界面。** 旧进程还在跑，新 exe 根本没起来。双击 `build.bat` 打包时第一步会先停掉旧进程，打包完再手动双击 `release\sharebox.exe` 起新的；或者确认端口上的进程是不是刚起的那个。
 
-**`release\freedrive.exe` 处于锁定状态。** 上一个窗口没关。关掉那个控制台窗口（或按 Ctrl+C）再跑。
+**`release\sharebox.exe` 处于锁定状态。** 上一个窗口没关。关掉那个控制台窗口（或按 Ctrl+C）再跑。
 
 **后台里看不到共享目录。** 先看挂载的 `visibility`（`restricted` 必须把人列进 `user_ids`），再看 `enabled` 是不是被关了；`ro` 挂载上传按钮会出现但会被拒，这是预期。
 
@@ -205,4 +205,4 @@ go run ./cmd/freedrive
 
 **邮件发不出去。** 后台的 SMTP 设置里服务器、端口、发件地址三项都填了才算配置完成；填好后可以用「测试邮件」验证。
 
-**中文/英文切换。** 默认 `zh-CN`；英文在后台设置里把语言改成 `en` 并重启，或者改 `freedrive.json` 的 `language`。
+**中文/英文切换。** 默认 `zh-CN`；英文在后台设置里把语言改成 `en` 并重启，或者改 `sharebox.json` 的 `language`。

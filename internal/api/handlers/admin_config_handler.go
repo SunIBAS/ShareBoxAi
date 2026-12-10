@@ -8,9 +8,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/abdullaabdullazade/freedrive/internal/api/middleware"
-	"github.com/abdullaabdullazade/freedrive/internal/domain"
-	"github.com/abdullaabdullazade/freedrive/internal/publicshare"
+	"github.com/SunIBAS/file_driver_ai/internal/api/middleware"
+	"github.com/SunIBAS/file_driver_ai/internal/domain"
+	"github.com/SunIBAS/file_driver_ai/internal/publicshare"
 )
 
 // bytesPerGB is the divisor this codebase uses for gigabyte math (1024^3).

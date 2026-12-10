@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/abdullaabdullazade/freedrive/internal/domain"
-	"github.com/abdullaabdullazade/freedrive/internal/repository"
-	"github.com/abdullaabdullazade/freedrive/internal/storage"
+	"github.com/SunIBAS/file_driver_ai/internal/domain"
+	"github.com/SunIBAS/file_driver_ai/internal/repository"
+	"github.com/SunIBAS/file_driver_ai/internal/storage"
 )
 
 // FolderService handles folder business logic.

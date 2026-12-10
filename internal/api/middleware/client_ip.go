@@ -38,7 +38,7 @@ func isTrustedProxy(ip string) bool {
 	if parsed == nil {
 		return false
 	}
-	for _, raw := range strings.Split(os.Getenv("FREEDRIVE_TRUSTED_PROXIES"), ",") {
+	for _, raw := range strings.Split(os.Getenv("SHAREBOX_TRUSTED_PROXIES"), ",") {
 		raw = strings.TrimSpace(raw)
 		if raw == "" {
 			continue

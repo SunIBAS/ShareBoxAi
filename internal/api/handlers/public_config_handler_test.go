@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/abdullaabdullazade/freedrive/internal/adminsettings"
+	"github.com/SunIBAS/file_driver_ai/internal/adminsettings"
 )
 
 func TestPublicConfigOnlyExposesLanguage(t *testing.T) {

@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/abdullaabdullazade/freedrive/internal/domain"
-	"github.com/abdullaabdullazade/freedrive/internal/repository"
+	"github.com/SunIBAS/file_driver_ai/internal/domain"
+	"github.com/SunIBAS/file_driver_ai/internal/repository"
 )
 
 // SyncChangeService records mutations in the computer sync change feed.

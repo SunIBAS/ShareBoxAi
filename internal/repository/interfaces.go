@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/abdullaabdullazade/freedrive/internal/domain"
+	"github.com/SunIBAS/file_driver_ai/internal/domain"
 )
 
 // UserRepository defines data access for users.

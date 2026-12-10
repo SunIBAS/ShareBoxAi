@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO="${FREEDRIVE_REPO:-abdullaabdullazade/freedrive}"
+REPO="${SHAREBOX_REPO:-SunIBAS/file_driver_ai}"
 RELEASE_BASE_URL="https://github.com/${REPO}/releases/latest/download"
-APP_DIR="/opt/freedrive"
-BIN_PATH="$APP_DIR/freedrive"
-BACKUP_PATH="$APP_DIR/freedrive.bak"
-SERVICE_NAME="freedrive.service"
+APP_DIR="/opt/sharebox"
+BIN_PATH="$APP_DIR/sharebox"
+BACKUP_PATH="$APP_DIR/sharebox.bak"
+SERVICE_NAME="sharebox.service"
 TMP_DIR="$(mktemp -d)"
-TMP_BIN="${TMP_DIR}/freedrive-linux-amd64"
+TMP_BIN="${TMP_DIR}/sharebox-linux-amd64"
 TMP_SUMS="${TMP_DIR}/checksums.txt"
 
 cleanup() {
@@ -27,7 +27,7 @@ if [[ "$(uname -m)" != "x86_64" && "$(uname -m)" != "amd64" ]]; then
 fi
 
 if [[ ! -x "$BIN_PATH" ]]; then
-  echo "FreeDrive is not installed at $BIN_PATH."
+  echo "ShareBox is not installed at $BIN_PATH."
   echo "Run the installer first, then use this updater for future releases."
   exit 1
 fi
@@ -45,13 +45,13 @@ if ! command -v systemctl >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "Downloading latest FreeDrive release binary..."
-curl -fsSL "${RELEASE_BASE_URL}/freedrive-linux-amd64" -o "$TMP_BIN"
+echo "Downloading latest ShareBox release binary..."
+curl -fsSL "${RELEASE_BASE_URL}/sharebox-linux-amd64" -o "$TMP_BIN"
 curl -fsSL "${RELEASE_BASE_URL}/checksums.txt" -o "$TMP_SUMS"
 
-EXPECTED_SHA="$(awk '/freedrive-linux-amd64$/ {print $1; exit}' "$TMP_SUMS" | sed 's/^sha256://')"
+EXPECTED_SHA="$(awk '/sharebox-linux-amd64$/ {print $1; exit}' "$TMP_SUMS" | sed 's/^sha256://')"
 if [[ -z "${EXPECTED_SHA}" ]]; then
-  echo "Could not find checksum for freedrive-linux-amd64 in checksums.txt"
+  echo "Could not find checksum for sharebox-linux-amd64 in checksums.txt"
   exit 1
 fi
 
@@ -64,7 +64,7 @@ if [[ "${EXPECTED_SHA}" != "${ACTUAL_SHA}" ]]; then
 fi
 echo "Checksum verified."
 
-echo "Updating FreeDrive binary..."
+echo "Updating ShareBox binary..."
 sudo install -m 0755 "$BIN_PATH" "$BACKUP_PATH"
 sudo install -m 0755 "$TMP_BIN" "$BIN_PATH"
 
@@ -73,6 +73,6 @@ sudo systemctl restart "$SERVICE_NAME"
 sudo systemctl --no-pager --full status "$SERVICE_NAME" || true
 
 echo
-echo "FreeDrive has been updated to the latest release."
+echo "ShareBox has been updated to the latest release."
 echo "Backup binary: $BACKUP_PATH"
-echo "Logs: sudo journalctl -u freedrive -f"
+echo "Logs: sudo journalctl -u sharebox -f"

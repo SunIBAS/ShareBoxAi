@@ -7,11 +7,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/abdullaabdullazade/freedrive/internal/api/middleware"
-	"github.com/abdullaabdullazade/freedrive/internal/domain"
-	"github.com/abdullaabdullazade/freedrive/internal/repository"
-	"github.com/abdullaabdullazade/freedrive/internal/repository/sqlite"
-	"github.com/abdullaabdullazade/freedrive/internal/service"
+	"github.com/SunIBAS/file_driver_ai/internal/api/middleware"
+	"github.com/SunIBAS/file_driver_ai/internal/domain"
+	"github.com/SunIBAS/file_driver_ai/internal/repository"
+	"github.com/SunIBAS/file_driver_ai/internal/repository/sqlite"
+	"github.com/SunIBAS/file_driver_ai/internal/service"
 	"github.com/go-chi/chi/v5"
 )
 

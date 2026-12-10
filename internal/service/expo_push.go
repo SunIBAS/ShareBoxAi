@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/abdullaabdullazade/freedrive/internal/email"
-	"github.com/abdullaabdullazade/freedrive/internal/repository"
+	"github.com/SunIBAS/file_driver_ai/internal/email"
+	"github.com/SunIBAS/file_driver_ai/internal/repository"
 )
 
 const expoPushURL = "https://exp.host/--/api/v2/push/send"

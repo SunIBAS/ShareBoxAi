@@ -1,6 +1,6 @@
 # Local runtime data and secrets
 data/
-cmd/freedrive/data/
+cmd/sharebox/data/
 *.db
 *.db-shm
 *.db-wal
@@ -13,21 +13,21 @@ cmd/freedrive/data/
 !.env.example
 
 # Runtime config (host paths, per-installation settings)
-/freedrive.json
-/freedrive.json.tmp
+/sharebox.json
+/sharebox.json.tmp
 
 # Build outputs
 /release/
-/freedrive
-/freedrive.exe
-/freedrive.new.exe
-/freedrive.new.exe~
+/sharebox
+/sharebox.exe
+/sharebox.new.exe
+/sharebox.new.exe~
 bin/
 dist/
 build/
 # The bundled PPT renderer ships inside a dist/ folder and must be committed.
-!cmd/freedrive/web/vendor/file-viewer/vendor/ppt/dist/
-!cmd/freedrive/web/vendor/file-viewer/vendor/ppt/dist/**
+!cmd/sharebox/web/vendor/file-viewer/vendor/ppt/dist/
+!cmd/sharebox/web/vendor/file-viewer/vendor/ppt/dist/**
 *.exe
 *.exe~
 *.out

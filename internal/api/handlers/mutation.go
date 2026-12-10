@@ -4,8 +4,8 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/abdullaabdullazade/freedrive/internal/api/middleware"
-	"github.com/abdullaabdullazade/freedrive/internal/repository"
+	"github.com/SunIBAS/file_driver_ai/internal/api/middleware"
+	"github.com/SunIBAS/file_driver_ai/internal/repository"
 )
 
 func clientMutationID(r *http.Request) string {

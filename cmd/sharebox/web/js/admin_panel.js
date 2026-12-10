@@ -4,7 +4,7 @@ const AdminPanel = (() => {
 
     const DEFAULT_SETTINGS = {
         general: {
-            site_name: 'FreeDrive',
+            site_name: 'ShareBox',
             site_url: window.location.origin,
             language: 'zh-CN',
             default_quota_gb: 10,
@@ -43,11 +43,11 @@ const AdminPanel = (() => {
             smtp_user: '',
             smtp_pass: '',
             from_address: '',
-            from_name: 'FreeDrive',
+            from_name: 'ShareBox',
             tls: true,
         },
         storage: {
-            data_directory: '/var/lib/freedrive/data',
+            data_directory: '/var/lib/sharebox/data',
             total_capacity_gb: 444.6,
             trash_auto_empty: '30',
             versioning: true,
@@ -57,14 +57,14 @@ const AdminPanel = (() => {
             auto_backup: true,
             schedule: 'daily',
             time: '03:00',
-            location: '/var/lib/freedrive/backups',
+            location: '/var/lib/sharebox/backups',
             history: [],
         },
         appearance: {
             theme: 'light',
             accent: '#7C5CFC',
             login_title: 'Sign in',
-            login_subtitle: 'to continue to FreeDrive',
+            login_subtitle: 'to continue to ShareBox',
         },
         security: {
             require_2fa: false,
@@ -664,7 +664,7 @@ const AdminPanel = (() => {
         return `
             <div class="gd-storage-container">
                 <div class="gd-storage-hero">
-                    <p class="gd-storage-hero-subtitle">${I18n.t("Summary of your FreeDrive workspace.")}</p>
+                    <p class="gd-storage-hero-subtitle">${I18n.t("Summary of your ShareBox workspace.")}</p>
                 </div>
 
                 <div class="gd-overview-grid">
@@ -1545,7 +1545,7 @@ const AdminPanel = (() => {
         return `
             <div style="margin-bottom: 24px;">
                 <h3 style="font-size: 18px; color: #202124; margin: 0 0 8px 0;">${I18n.t("Workspace Identity")}</h3>
-                <p style="color: #5F6368; font-size: 14px; margin: 0;">${I18n.t("Manage your FreeDrive site name, language, and core behavior.")}</p>
+                <p style="color: #5F6368; font-size: 14px; margin: 0;">${I18n.t("Manage your ShareBox site name, language, and core behavior.")}</p>
             </div>
             <div class="settings-grid">
                 <div class="admin-form-group">
@@ -1599,7 +1599,7 @@ const AdminPanel = (() => {
         return `
             <div style="margin-bottom: 24px;">
                 <h3 style="font-size: 18px; color: #202124; margin: 0 0 8px 0;">${I18n.t("Email Configuration")}</h3>
-                <p style="color: #5F6368; font-size: 14px; margin: 0;">${I18n.t("Configure your SMTP server to allow FreeDrive to send invites and notifications.")}</p>
+                <p style="color: #5F6368; font-size: 14px; margin: 0;">${I18n.t("Configure your SMTP server to allow ShareBox to send invites and notifications.")}</p>
             </div>
             <div class="settings-grid">
                 <div class="admin-form-group">
@@ -1624,7 +1624,7 @@ const AdminPanel = (() => {
                 </div>
                 <div class="admin-form-group">
                     <label>${I18n.t("From Name")}</label>
-                    <input class="admin-input" data-setting="email.from_name" placeholder="FreeDrive" value="${esc(e.from_name)}">
+                    <input class="admin-input" data-setting="email.from_name" placeholder="ShareBox" value="${esc(e.from_name)}">
                 </div>
             </div>
             
@@ -1842,7 +1842,7 @@ const AdminPanel = (() => {
                     <div style="flex: 1;">
                         <h2 style="margin: 0 0 4px 0; font-size: 24px; font-weight: 600; color: #202124;">${esc(getCurrentUser().username || I18n.t("Administrator"))}</h2>
                         <div style="display: flex; gap: 12px; color: #5F6368; font-size: 14px;">
-                            <span style="display: flex; align-items: center; gap: 4px;"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/></svg>${esc(getCurrentUser().email || 'admin@freedrive.local')}</span>
+                            <span style="display: flex; align-items: center; gap: 4px;"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/></svg>${esc(getCurrentUser().email || 'admin@sharebox.local')}</span>
                             <span style="display: flex; align-items: center; gap: 4px;"><span style="width: 8px; height: 8px; border-radius: 50%; background: #188038;"></span> ${I18n.t("System Admin")}</span>
                         </div>
                     </div>
@@ -3417,7 +3417,7 @@ const AdminPanel = (() => {
                     <select id="invite-quota" class="admin-input">${quotaOptionsHtml(10)}</select>
 
                     <label class="modal-label" for="invite-message">${I18n.t("Welcome message (optional)")}</label>
-                    <textarea id="invite-message" class="admin-input invite-message-input" rows="3" placeholder="${I18n.t("Welcome to FreeDrive...")}"></textarea>
+                    <textarea id="invite-message" class="admin-input invite-message-input" rows="3" placeholder="${I18n.t("Welcome to ShareBox...")}"></textarea>
                 </div>
 
                 <div class="panel-sep"></div>
@@ -3697,9 +3697,9 @@ const AdminPanel = (() => {
         const settings = deepMerge(clone(DEFAULT_SETTINGS), snap.settings || {});
         const out = [];
 
-        out.push('# 任务：为 FreeDrive 生成一份可直接应用的 JSON 配置');
+        out.push('# 任务：为 ShareBox 生成一份可直接应用的 JSON 配置');
         out.push('');
-        out.push('你是一名熟悉 FreeDrive 管理后台的助手。请先读完下面的「平台现状」与「平台规则」，');
+        out.push('你是一名熟悉 ShareBox 管理后台的助手。请先读完下面的「平台现状」与「平台规则」，');
         out.push('再用最少的提问补齐信息，检查配置是否与平台冲突，最后**只输出一份 JSON**。');
         out.push('');
         out.push(`> 现状由服务器实时导出：${context.at}`);
@@ -3858,7 +3858,7 @@ const AdminPanel = (() => {
             ${promtHtml(text)}
         `, [
             { text: '关闭', action: () => {} },
-            { text: '下载为文件', action: () => downloadTextFile(text, `freedrive-promt-${Date.now()}.md`, 'text/markdown') },
+            { text: '下载为文件', action: () => downloadTextFile(text, `sharebox-promt-${Date.now()}.md`, 'text/markdown') },
             {
                 text: '复制提示词',
                 class: 'btn-primary',

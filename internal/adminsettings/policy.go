@@ -167,7 +167,7 @@ func BackupTime() string {
 func BackupLocation() string {
 	loc := asString(backup(load())["location"])
 	if loc == "" {
-		return "/var/lib/freedrive/backups"
+		return "/var/lib/sharebox/backups"
 	}
 	return loc
 }

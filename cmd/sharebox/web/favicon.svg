@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="ShareBox" fill="none">
+  <defs>
+    <linearGradient id="fdCloud" x1="24" y1="56" x2="188" y2="196" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="55%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <linearGradient id="fdFolder" x1="72" y1="88" x2="164" y2="192" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#67E8F9"/>
+      <stop offset="100%" stop-color="#2563EB"/>
+    </linearGradient>
+    <linearGradient id="fdShare" x1="128" y1="112" x2="232" y2="196" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2DD4BF"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <filter id="fdShadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.18"/>
+    </filter>
+  </defs>
+
+  <rect width="256" height="256" rx="58" fill="#0B1120"/>
+
+  <g transform="translate(14 14) scale(0.89)">
+    <path d="M78 196H184C210.51 196 232 174.51 232 148C232 123.22 213.23 102.83 189.1 100.28C181.66 72.46 156.28 52 126 52C91.7 52 63.53 78.34 60.75 111.93C39.88 117.16 24 136.02 24 158.5C24 179.21 40.79 196 61.5 196H78Z" fill="url(#fdCloud)"/>
+    <path d="M74 102C74 95.3726 79.3726 90 86 90H112L122 100H158C164.627 100 170 105.373 170 112V168C170 174.627 164.627 180 158 180H86C79.3726 180 74 174.627 74 168V102Z" fill="#FFFFFF" fill-opacity="0.22"/>
+    <path d="M66 116C66 109.373 71.3726 104 78 104H102L112 114H152C158.627 114 164 119.373 164 126V178C164 187.941 155.941 196 146 196H82C73.1634 196 66 188.837 66 180V116Z" fill="url(#fdFolder)" filter="url(#fdShadow)"/>
+    <path d="M66.75 116C66.75 109.787 71.7868 104.75 78 104.75H101.689L111.47 114.53L111.689 114.75H152C158.213 114.75 163.25 119.787 163.25 126V178C163.25 187.527 155.527 195.25 146 195.25H82C73.5777 195.25 66.75 188.422 66.75 180V116Z" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="1.5"/>
+    <path d="M126 152C126 125.49 147.49 104 174 104H186C211.405 104 232 124.595 232 150C232 175.405 211.405 196 186 196H142C133.163 196 126 188.837 126 180V152Z" fill="url(#fdShare)" filter="url(#fdShadow)"/>
+    <path d="M126.75 152C126.75 125.905 147.905 104.75 174 104.75H186C210.991 104.75 231.25 125.009 231.25 150C231.25 174.991 210.991 195.25 186 195.25H142C133.578 195.25 126.75 188.422 126.75 180V152Z" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="1.5"/>
+
+    <g stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round">
+      <line x1="158" y1="152" x2="188" y2="132" stroke-opacity="0.85"/>
+      <line x1="158" y1="152" x2="188" y2="172" stroke-opacity="0.85"/>
+      <line x1="188" y1="132" x2="210" y2="152" stroke-opacity="0.55" stroke-dasharray="2 4"/>
+      <line x1="188" y1="172" x2="210" y2="152" stroke-opacity="0.55" stroke-dasharray="2 4"/>
+    </g>
+
+    <g transform="translate(158, 152)">
+      <circle r="13" fill="#0F172A" fill-opacity="0.28" stroke="#FFFFFF" stroke-width="2.2"/>
+      <circle cy="-3" r="3.2" fill="#FFFFFF"/>
+      <path d="M-5.5 6.5C-5.5 3.7 -3.1 2 0 2C3.1 2 5.5 3.7 5.5 6.5" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round"/>
+    </g>
+
+    <g transform="translate(188, 132)">
+      <circle r="12" fill="#0F172A" fill-opacity="0.28" stroke="#FFFFFF" stroke-width="2.2"/>
+      <circle cy="-2.8" r="3" fill="#FFFFFF"/>
+      <path d="M-5 6C-5 3.5 -2.8 1.8 0 1.8C2.8 1.8 5 3.5 5 6" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
+    </g>
+
+    <g transform="translate(188, 172)">
+      <circle r="12" fill="#0F172A" fill-opacity="0.28" stroke="#FFFFFF" stroke-width="2.2"/>
+      <circle cy="-2.8" r="3" fill="#FFFFFF"/>
+      <path d="M-5 6C-5 3.5 -2.8 1.8 0 1.8C2.8 1.8 5 3.5 5 6" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
+    </g>
+
+    <circle cx="212" cy="152" r="4" fill="#FFFFFF"/>
+  </g>
+</svg>

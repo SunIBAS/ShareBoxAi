@@ -6,7 +6,7 @@ import (
 )
 
 func TestClientIPIgnoresForwardingHeadersFromUntrustedPeer(t *testing.T) {
-	t.Setenv("FREEDRIVE_TRUSTED_PROXIES", "")
+	t.Setenv("SHAREBOX_TRUSTED_PROXIES", "")
 	r := httptest.NewRequest("GET", "/", nil)
 	r.RemoteAddr = "203.0.113.10:4567"
 	r.Header.Set("X-Forwarded-For", "198.51.100.8")
@@ -16,7 +16,7 @@ func TestClientIPIgnoresForwardingHeadersFromUntrustedPeer(t *testing.T) {
 }
 
 func TestClientIPAcceptsForwardingHeadersFromTrustedPeer(t *testing.T) {
-	t.Setenv("FREEDRIVE_TRUSTED_PROXIES", "127.0.0.1,10.0.0.0/8")
+	t.Setenv("SHAREBOX_TRUSTED_PROXIES", "127.0.0.1,10.0.0.0/8")
 	r := httptest.NewRequest("GET", "/", nil)
 	r.RemoteAddr = "127.0.0.1:4567"
 	r.Header.Set("X-Forwarded-For", "198.51.100.8, 10.0.0.4")

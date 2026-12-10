@@ -46,7 +46,7 @@ const (
 	// allowlists, which is how "a named group may deletes" is expressed.
 	LevelGranted = "granted"
 
-	defaultConfigName = "freedrive.json"
+	defaultConfigName = "sharebox.json"
 )
 
 // Mount is one host directory exposed through the public share page.
@@ -705,7 +705,7 @@ func PathKey(p string) string {
 }
 
 func resolveConfigPath() (string, error) {
-	if p := strings.TrimSpace(os.Getenv("FREEDRIVE_CONFIG")); p != "" {
+	if p := strings.TrimSpace(os.Getenv("SHAREBOX_CONFIG")); p != "" {
 		return filepath.Abs(expandHome(p))
 	}
 	return filepath.Abs(defaultConfigName)

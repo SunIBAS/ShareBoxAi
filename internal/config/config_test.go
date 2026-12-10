@@ -6,8 +6,8 @@ import (
 )
 
 func TestLoadRejectsWeakJWTSecret(t *testing.T) {
-	t.Setenv("FREEDRIVE_DATA_DIR", t.TempDir())
-	t.Setenv("FREEDRIVE_JWT_SECRET", "too-short")
+	t.Setenv("SHAREBOX_DATA_DIR", t.TempDir())
+	t.Setenv("SHAREBOX_JWT_SECRET", "too-short")
 
 	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "at least 32") {
 		t.Fatalf("expected weak JWT secret error, got %v", err)
@@ -15,8 +15,8 @@ func TestLoadRejectsWeakJWTSecret(t *testing.T) {
 }
 
 func TestLoadGeneratesStrongJWTSecret(t *testing.T) {
-	t.Setenv("FREEDRIVE_DATA_DIR", t.TempDir())
-	t.Setenv("FREEDRIVE_JWT_SECRET", "")
+	t.Setenv("SHAREBOX_DATA_DIR", t.TempDir())
+	t.Setenv("SHAREBOX_JWT_SECRET", "")
 
 	cfg, err := Load()
 	if err != nil {

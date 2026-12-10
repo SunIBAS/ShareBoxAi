@@ -190,7 +190,7 @@ func (m Mount) SaveFile(rel, name string, r io.Reader, overwrite bool) (int64, e
 		}
 	}
 
-	tmp, err := os.CreateTemp(parent, ".freedrive-upload-*")
+	tmp, err := os.CreateTemp(parent, ".sharebox-upload-*")
 	if err != nil {
 		return 0, err
 	}

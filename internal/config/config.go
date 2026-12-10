@@ -23,13 +23,13 @@ type Config struct {
 // The runtime JSON config file (see internal/publicshare) overrides Port.
 func Load() (*Config, error) {
 	cfg := &Config{
-		Port:           getEnvInt("FREEDRIVE_PORT", 8080),
-		DataDir:        getEnvStr("FREEDRIVE_DATA_DIR", "./data"),
-		JWTSecret:      getEnvStr("FREEDRIVE_JWT_SECRET", ""),
-		MaxUploadBytes: int64(getEnvInt("FREEDRIVE_MAX_UPLOAD_MB", 5120)) * 1024 * 1024,
-		AdminEmail:     getEnvStr("FREEDRIVE_ADMIN_EMAIL", "admin@freedrive.local"),
-		AdminPassword:  getEnvStr("FREEDRIVE_ADMIN_PASSWORD", ""),
-		Language:       getEnvStr("FREEDRIVE_LANGUAGE", "zh-CN"),
+		Port:           getEnvInt("SHAREBOX_PORT", 8080),
+		DataDir:        getEnvStr("SHAREBOX_DATA_DIR", "./data"),
+		JWTSecret:      getEnvStr("SHAREBOX_JWT_SECRET", ""),
+		MaxUploadBytes: int64(getEnvInt("SHAREBOX_MAX_UPLOAD_MB", 5120)) * 1024 * 1024,
+		AdminEmail:     getEnvStr("SHAREBOX_ADMIN_EMAIL", "admin@sharebox.local"),
+		AdminPassword:  getEnvStr("SHAREBOX_ADMIN_PASSWORD", ""),
+		Language:       getEnvStr("SHAREBOX_LANGUAGE", "zh-CN"),
 	}
 
 	// Auto-generate or load JWT secret if not provided via env
@@ -51,10 +51,10 @@ func Load() (*Config, error) {
 		}
 	}
 	if cfg.JWTSecret == "gents-reorder-goldsmith-proton-siren-spout" {
-		return nil, fmt.Errorf("FREEDRIVE_JWT_SECRET uses a publicly known example value; remove it to auto-generate a secret")
+		return nil, fmt.Errorf("SHAREBOX_JWT_SECRET uses a publicly known example value; remove it to auto-generate a secret")
 	}
 	if len(cfg.JWTSecret) < 32 {
-		return nil, fmt.Errorf("FREEDRIVE_JWT_SECRET must be at least 32 characters")
+		return nil, fmt.Errorf("SHAREBOX_JWT_SECRET must be at least 32 characters")
 	}
 
 	return cfg, nil
