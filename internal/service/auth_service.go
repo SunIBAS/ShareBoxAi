@@ -18,14 +18,17 @@ import (
 )
 
 var (
-	ErrInvalidCredentials  = errors.New("invalid email or password")
+	ErrInvalidCredentials  = errors.New("invalid email, username or password")
 	ErrUserExists          = errors.New("user with this email already exists")
+	ErrUsernameTaken       = errors.New("user with this username already exists")
 	ErrInvalidInvite       = errors.New("invalid or expired invite code")
 	ErrInviteEmailMismatch = errors.New("registration email must match the invite email")
 	ErrInvalidToken        = errors.New("invalid or expired token")
 	ErrAccountSuspended    = errors.New("account suspended")
 	ErrRegistrationClosed  = errors.New("registration is closed")
 	ErrSessionRevoked      = errors.New("session revoked")
+	ErrInvalidEmail        = errors.New("invalid email address")
+	ErrInvalidPassword     = errors.New("password is required")
 )
 
 // AuthService handles authentication and authorization.
@@ -80,6 +83,7 @@ func (s *AuthService) Register(ctx context.Context, email, username, password, i
 
 	role := domain.RoleUser
 	quotaBytes := adminsettings.DefaultQuotaBytes()
+	groupID := ""
 	if userCount == 0 {
 		role = domain.RoleAdmin
 	} else {
@@ -112,6 +116,10 @@ func (s *AuthService) Register(ctx context.Context, email, username, password, i
 			if invite.QuotaBytes > 0 {
 				quotaBytes = invite.QuotaBytes
 			}
+			// The invite carries the user group the new account joins, so the
+			// whole permission profile is inherited instead of being picked
+			// per account.
+			groupID = strings.TrimSpace(invite.GroupID)
 			if err := s.userRepo.IncrementInviteUsage(ctx, invite.ID); err != nil {
 				return nil, err
 			}
@@ -128,6 +136,17 @@ func (s *AuthService) Register(ctx context.Context, email, username, password, i
 		return nil, ErrUserExists
 	}
 
+	username = strings.TrimSpace(username)
+	if username != "" {
+		taken, err := s.userRepo.GetByUsername(ctx, username)
+		if err != nil {
+			return nil, err
+		}
+		if taken != nil {
+			return nil, ErrUsernameTaken
+		}
+	}
+
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
 		return nil, fmt.Errorf("hash password: %w", err)
@@ -139,6 +158,60 @@ func (s *AuthService) Register(ctx context.Context, email, username, password, i
 		PasswordHash: string(hash),
 		Role:         role,
 		QuotaBytes:   quotaBytes,
+		GroupID:      groupID,
+	}
+	if err := s.userRepo.Create(ctx, user); err != nil {
+		return nil, err
+	}
+	return user, nil
+}
+
+// RegisterByAdmin creates an account on behalf of an administrator. Unlike
+// Register, this path is not bound to the public registration mode: the admin
+// already proved the right to create accounts, so no invite code is required.
+// The account always starts as a regular user; the caller may raise the role
+// afterwards.
+func (s *AuthService) RegisterByAdmin(ctx context.Context, email, username, password, groupID string, extraPermissions []string) (*domain.User, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
+	if email == "" || !strings.Contains(email, "@") {
+		return nil, ErrInvalidEmail
+	}
+	username = strings.TrimSpace(username)
+	password = strings.TrimSpace(password)
+	if password == "" {
+		return nil, ErrInvalidPassword
+	}
+
+	existing, err := s.userRepo.GetByEmail(ctx, email)
+	if err != nil {
+		return nil, err
+	}
+	if existing != nil {
+		return nil, ErrUserExists
+	}
+	if username != "" {
+		taken, err := s.userRepo.GetByUsername(ctx, username)
+		if err != nil {
+			return nil, err
+		}
+		if taken != nil {
+			return nil, ErrUsernameTaken
+		}
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return nil, fmt.Errorf("hash password: %w", err)
+	}
+
+	user := &domain.User{
+		Email:            email,
+		Username:         username,
+		PasswordHash:     string(hash),
+		Role:             domain.RoleUser,
+		QuotaBytes:       adminsettings.DefaultQuotaBytes(),
+		GroupID:          strings.TrimSpace(groupID),
+		ExtraPermissions: domain.NormalizeCapabilities(extraPermissions),
 	}
 	if err := s.userRepo.Create(ctx, user); err != nil {
 		return nil, err

@@ -13,6 +13,15 @@ const Auth = (() => {
         if (subtitleEl) subtitleEl.textContent = subtitle;
     }
 
+    // The sign-in box takes either the account email address or the username.
+    // Email addresses are case-insensitive, so they get lowercased; usernames
+    // are sent exactly as typed (the server resolves them case-insensitively).
+    function normalizeLoginIdent(raw) {
+        const value = String(raw || '').trim();
+        if (!value) return '';
+        return value.includes('@') ? value.toLowerCase() : value;
+    }
+
     function setLoginStep(step = 'email') {
         const isPassword = step === 'password';
         const emailStep = document.getElementById('login-email-step');
@@ -31,7 +40,7 @@ const Auth = (() => {
         clearFormError('login-password-error');
 
         if (isPassword) {
-            const email = String(emailInput?.value || '').trim().toLowerCase();
+            const email = normalizeLoginIdent(emailInput?.value);
             if (accountEmail) accountEmail.textContent = email;
             setAuthHeading(I18n.t("Welcome"), '');
             window.setTimeout(() => passwordInput?.focus(), 40);
@@ -70,10 +79,10 @@ const Auth = (() => {
 
     function advanceLoginStep() {
         const emailInput = document.getElementById('login-email');
-        const email = String(emailInput?.value || '').trim().toLowerCase();
+        const email = normalizeLoginIdent(emailInput?.value);
         if (emailInput) emailInput.value = email;
-        if (!email || !emailInput?.checkValidity()) {
-            emailInput?.reportValidity();
+        if (!email) {
+            if (emailInput) emailInput.reportValidity();
             return false;
         }
         setLoginStep('password');
@@ -89,8 +98,8 @@ const Auth = (() => {
         if (lower.includes('session expired')) {
             return I18n.t("Session expired. Please sign in again.");
         }
-        if (lower.includes('invalid email or password')) {
-            return I18n.t("Invalid email or password. Use the exact email from account registration (Admin → Users if unsure).");
+        if (lower.includes('invalid email, username or password') || lower.includes('invalid email or password') || lower.includes('email or username and password are required')) {
+            return I18n.t("Invalid email, username, or password. Check the email or username and the password, then try again (Admin → Users if unsure).");
         }
         if (lower.includes('must match the invite email')) {
             return I18n.t("This invite requires the email address it was sent to. Check the invite email or ask your admin for a new invite.");
@@ -248,6 +257,25 @@ const Auth = (() => {
         }, 2000);
     }
 
+    // A visitor who leaves the shared directories page to sign in should come
+    // back to the very folder that was being read. The route is kept in the
+    // session storage so a reload of the sign-in screen does not lose it.
+    function rememberReturnRoute(route) {
+        const value = String(route || '').trim();
+        if (!value.startsWith('/') || value.startsWith('//')) return;
+        try { sessionStorage.setItem('fd_post_login_route', value); } catch { /* private mode */ }
+    }
+
+    function takeReturnRoute() {
+        let route = '';
+        try {
+            route = String(sessionStorage.getItem('fd_post_login_route') || '').trim();
+            sessionStorage.removeItem('fd_post_login_route');
+        } catch { /* storage may be blocked; fall back to the drive root */ }
+        if (!route.startsWith('/') || route.startsWith('//')) return '/';
+        return route;
+    }
+
     async function completeLogin(data, password) {
         if (!data?.tokens?.access_token || !data?.user) {
             throw new Error('Login response was incomplete. Please try again.');
@@ -266,7 +294,10 @@ const Auth = (() => {
             await CryptoSync.ensureUnlockedAfterLogin(password);
         }
         Components.toast(I18n.t("Welcome back, ") + (data.user.username || data.user.email) + '!', 'success');
-        history.replaceState(null, '', '/');
+        // A visitor who signed in from the shared directories returns to the
+        // folder being read; everyone else lands on the usual start page.
+        const returnRoute = takeReturnRoute();
+        history.replaceState(null, '', returnRoute);
         App.showApp();
     }
 
@@ -549,7 +580,7 @@ const Auth = (() => {
                 advanceLoginStep();
                 return;
             }
-            const email = String(document.getElementById('login-email').value || '').trim().toLowerCase();
+            const email = normalizeLoginIdent(document.getElementById('login-email').value);
             const password = document.getElementById('login-password').value;
             const btn = document.getElementById('login-btn');
             clearFormError('login-error');
@@ -634,5 +665,5 @@ const Auth = (() => {
         }
     }
 
-    return { init };
+    return { init, rememberReturnRoute };
 })();

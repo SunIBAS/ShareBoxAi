@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"io/fs"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/abdullaabdullazade/freedrive/internal/api/handlers"
@@ -125,6 +126,7 @@ func NewRouter(
 
 		// Anonymous shared area: only mounts marked as public.
 		r.Get("/public/mounts", publicShareHandler.Mounts)
+		r.Get("/public/search/mounts", publicShareHandler.SearchMounts)
 		r.Get("/public/mounts/{id}/list", publicShareHandler.List)
 		r.Get("/public/mounts/{id}/download", publicShareHandler.Download)
 		r.Post("/public/mounts/{id}/upload", publicShareHandler.Upload)
@@ -147,12 +149,13 @@ func NewRouter(
 
 			// Shared directories visible to a signed-in account.
 			r.Get("/mounts", userMountHandler.Mounts)
+			r.Get("/search/mounts", userMountHandler.SearchMounts)
 			r.Get("/mounts/{id}/list", userMountHandler.List)
 			r.Get("/mounts/{id}/download", userMountHandler.Download)
 			r.Post("/mounts/{id}/ticket", userMountHandler.Ticket)
-			r.With(middleware.RequireCapability(domain.CapMountWrite)).Post("/mounts/{id}/upload", userMountHandler.Upload)
-			r.With(middleware.RequireCapability(domain.CapMountWrite)).Post("/mounts/{id}/mkdir", userMountHandler.Mkdir)
-			r.With(middleware.RequireCapability(domain.CapMountWrite)).Post("/mounts/{id}/delete", userMountHandler.Delete)
+			r.With(middleware.RequireMountCreate).Post("/mounts/{id}/upload", userMountHandler.Upload)
+			r.With(middleware.RequireMountCreate).Post("/mounts/{id}/mkdir", userMountHandler.Mkdir)
+			r.With(middleware.RequireMountDelete).Post("/mounts/{id}/delete", userMountHandler.Delete)
 
 			r.Get("/me", userHandler.GetMe)
 			r.Patch("/me", userHandler.UpdateMe)
@@ -289,6 +292,12 @@ func NewRouter(
 				r.Get("/system/config", systemHandler.GetConfig)
 				r.Post("/system/config", systemHandler.SaveConfig)
 				r.Post("/system/restart", systemHandler.Restart)
+
+				// Declarative admin surface: one endpoint describes the live
+				// palteform (the source of a generated promt), one applies a
+				// JSON configuration produced from such a promt.
+				r.Get("/config/snapshot", adminHandler.ConfigSnapshot)
+				r.Post("/config/apply", adminHandler.ApplyConfig)
 			})
 		})
 
@@ -298,8 +307,9 @@ func NewRouter(
 		})
 	})
 
-	// Standalone pages: the anonymous share browser and the first-run wizard.
-	r.Get("/public", servePage("public.html"))
+	// Standalone pages: the public shared directories use the drive app in
+	// visitor mode, so /public serves the same SPA as the signed-in drive.
+	r.Get("/public", servePage("index.html"))
 	r.Get("/setup", servePage("setup.html"))
 
 	r.Get("/*", func(w http.ResponseWriter, r *http.Request) {
@@ -322,6 +332,11 @@ func NewRouter(
 		etag := "\"" + hex.EncodeToString(sum[:]) + "\""
 		w.Header().Set("ETag", etag)
 		w.Header().Set("Cache-Control", "no-cache")
+		// The icon fonts ship with the app; name the type explicitly so the
+		// browser accepts them even where the OS mime table lacks woff2.
+		if strings.HasSuffix(path, ".woff2") {
+			w.Header().Set("Content-Type", "font/woff2")
+		}
 
 		http.ServeContent(w, r, path, time.Time{}, bytes.NewReader(data))
 	})

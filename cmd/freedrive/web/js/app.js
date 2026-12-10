@@ -114,6 +114,9 @@ const App = (() => {
         app.classList.toggle('admin-drive-access', show);
         btn.classList.toggle('hidden', !show);
         btn.disabled = !show;
+        // Never hide a button that still holds focus: browsers refuse to apply
+        // aria-hidden to it and log a warning.
+        if (!show && document.activeElement === btn) btn.blur();
         btn.setAttribute('aria-hidden', show ? 'false' : 'true');
     }
 
@@ -228,12 +231,81 @@ const App = (() => {
         syncAdminBtnVisibility();
     }
 
+    // Theems live on the root element (data-fd-theme) and in localStorage, so the
+    // choice works for visitors who are not signed in as well.
+    const THEMES = ['white', 'black', 'gray', 'warm', 'claude', 'spotify', 'catppuccin', 'vintage', 'graphite', 'midnight'];
+    const DARK_THEMES = ['black', 'graphite', 'midnight'];
+
+    function currentThem() {
+        const stored = String(localStorage.getItem('fd_theeme') || '');
+        if (THEMES.includes(stored)) return stored;
+        const pref = String(getUserPrefs().theem || '');
+        return THEMES.includes(pref) ? pref : 'white';
+    }
+
     function applyTheme(theme) {
-        const t = theme || 'system';
-        const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-        const dark = t === 'dark' || (t === 'system' && prefersDark);
-        document.body.classList.toggle('dark-mode', dark);
-        document.body.dataset.fdTheme = t;
+        const name = THEMES.includes(theme) ? theme : currentThem();
+        document.documentElement.setAttribute('data-fd-theme', name);
+        document.body?.classList.toggle('dark-mode', DARK_THEMES.includes(name));
+        localStorage.setItem('fd_theeme', name);
+        const prefs = getUserPrefs();
+        if (prefs.theem !== name) {
+            setUserPrefs({ ...prefs, theem: name });
+        }
+        document.querySelectorAll('[data-theme]').forEach((btn) => {
+            btn.setAttribute('aria-pressed', String(btn.getAttribute('data-theme') === name));
+        });
+    }
+
+    // Settings and the security center render into the whole right-hand area
+    // instead of a modal, so long forms get the full width.
+    function showPageView(title, sub, bodyHTML, buttons = []) {
+        const wrap = document.getElementById('fd-page-view');
+        if (!wrap) return;
+
+        document.getElementById('fd-page-view-title').textContent = title || '';
+        document.getElementById('fd-page-view-sub').textContent = sub || '';
+        document.getElementById('fd-page-view-body').innerHTML = bodyHTML || '';
+
+        const foot = document.getElementById('fd-page-view-foot');
+        foot.innerHTML = '';
+        buttons.forEach((btn) => {
+            const b = document.createElement('button');
+            b.className = `btn ${btn.class || 'btn-secondary'}`;
+            b.textContent = btn.text;
+            b.addEventListener('click', async () => {
+                if (btn.action) await btn.action();
+                if (btn.close !== false) closePageView();
+            });
+            foot.appendChild(b);
+        });
+
+        document.getElementById('home-page')?.classList.add('hidden');
+        document.getElementById('activity-page')?.classList.add('hidden');
+        document.getElementById('storage-page')?.classList.add('hidden');
+        document.getElementById('md3-chip-bar')?.classList.add('hidden');
+        document.getElementById('file-list-header')?.classList.add('hidden');
+        document.getElementById('file-grid')?.classList.add('hidden');
+        document.getElementById('empty-state')?.classList.add('hidden');
+        document.getElementById('loading-state')?.classList.add('hidden');
+        document.getElementById('trash-bin-banner')?.classList.add('hidden');
+        document.getElementById('home-warning')?.classList.add('hidden');
+        document.getElementById('app')?.classList.add('fd-page-open');
+        wrap.classList.remove('hidden');
+    }
+
+    function resetPageView() {
+        document.getElementById('fd-page-view')?.classList.add('hidden');
+        document.getElementById('app')?.classList.remove('fd-page-open');
+        document.getElementById('page-header')?.classList.remove('hidden');
+    }
+
+    function closePageView() {
+        resetPageView();
+        const route = window.location.pathname;
+        if (route === '/settings' || route === '/security') {
+            navigate('/files', { replace: true });
+        }
     }
 
     function formatEmailExpiry(iso) {
@@ -264,14 +336,14 @@ const App = (() => {
         } catch { /* ignore */ }
 
         const pendingBanner = pendingStatus.pending
-            ? `<div id="settings-email-pending" style="margin-top:12px;padding:12px 14px;border-radius:8px;background:#e8f0fe;color:#174ea6;font-size:13px;line-height:1.45;">
+            ? `<div id="settings-email-pending" style="margin-top:12px;padding:12px 14px;border-radius:8px;background:var(--fd-accent-soft);color:var(--fd-accent);font-size:13px;line-height:1.45;">
                 ${I18n.t("Check your inbox at {0}.", { 0: `<strong>${esc(pendingStatus.new_email_masked || I18n.t("your new address"))}</strong>` })}
                 ${I18n.t('The confirmation link expires {0}.', { 0: esc(formatEmailExpiry(pendingStatus.expires_at)) })}
             </div>`
             : '';
 
-        Components.showModal(I18n.t("Settings"), `
-            <div class="drive-settings-modal" style="padding: 8px 0;">
+        showPageView(I18n.t("Settings"), I18n.t("名字、头像与邮箱地址。"), `
+            <div class="drive-settings-modal">
                 <div class="drive-settings-profile" style="margin-bottom: 24px;">
                     <div class="drive-settings-avatar ${previewAvatar ? 'has-photo' : ''}" id="settings-avatar-preview" style="${previewAvatar ? `background-image:url(${previewAvatar});` : ''}">${previewAvatar ? '' : esc(Components.initials(user.username || user.email || 'U'))}</div>
                     <div class="drive-settings-meta">
@@ -285,32 +357,43 @@ const App = (() => {
                 </div>
                 <div style="display:flex;flex-direction:column;gap:16px;">
                     <label class="drive-settings-field drive-settings-field-full">
-                        <span style="font-size:13px;font-weight:500;color:#5f6368;display:block;margin-bottom:6px;">${I18n.t("First name")}</span>
-                        <input id="settings-first-name" type="text" value="${esc(firstName)}" placeholder="${I18n.t("First name")}" style="width:100%;height:36px;border-radius:8px;border:1px solid #dadce0;padding:0 12px;font-size:14px;background:#fff;">
+                        <span style="font-size:13px;font-weight:500;color:var(--fd-text-muted);display:block;margin-bottom:6px;">${I18n.t("First name")}</span>
+                        <input id="settings-first-name" type="text" value="${esc(firstName)}" placeholder="${I18n.t("First name")}" style="width:100%;height:36px;border-radius:8px;border:1px solid var(--fd-border);padding:0 12px;font-size:14px;background:var(--fd-bg-elev);">
                     </label>
                     <label class="drive-settings-field drive-settings-field-full">
-                        <span style="font-size:13px;font-weight:500;color:#5f6368;display:block;margin-bottom:6px;">${I18n.t("Last name")}</span>
-                        <input id="settings-last-name" type="text" value="${esc(lastName)}" placeholder="${I18n.t("Last name")}" style="width:100%;height:36px;border-radius:8px;border:1px solid #dadce0;padding:0 12px;font-size:14px;background:#fff;">
+                        <span style="font-size:13px;font-weight:500;color:var(--fd-text-muted);display:block;margin-bottom:6px;">${I18n.t("Last name")}</span>
+                        <input id="settings-last-name" type="text" value="${esc(lastName)}" placeholder="${I18n.t("Last name")}" style="width:100%;height:36px;border-radius:8px;border:1px solid var(--fd-border);padding:0 12px;font-size:14px;background:var(--fd-bg-elev);">
                     </label>
                     <label class="drive-settings-field drive-settings-field-full">
-                        <span style="font-size:13px;font-weight:500;color:#5f6368;display:block;margin-bottom:6px;">${I18n.t("Email")}</span>
-                        <input id="settings-email" type="email" value="${esc(user.email || '')}" placeholder="${I18n.t("Email")}" autocomplete="email" style="width:100%;height:36px;border-radius:8px;border:1px solid #dadce0;padding:0 12px;font-size:14px;background:#fff;">
-                        <span style="display:block;margin-top:6px;font-size:12px;color:#5f6368;">${I18n.t("Confirmation link will be sent to the new address.")}</span>
+                        <span style="font-size:13px;font-weight:500;color:var(--fd-text-muted);display:block;margin-bottom:6px;">${I18n.t("Email")}</span>
+                        <input id="settings-email" type="email" value="${esc(user.email || '')}" placeholder="${I18n.t("Email")}" autocomplete="email" style="width:100%;height:36px;border-radius:8px;border:1px solid var(--fd-border);padding:0 12px;font-size:14px;background:var(--fd-bg-elev);">
+                        <span style="display:block;margin-top:6px;font-size:12px;color:var(--fd-text-muted);">${I18n.t("Confirmation link will be sent to the new address.")}</span>
                     </label>
                     <label class="drive-settings-field drive-settings-field-full hidden" id="settings-email-password-wrap">
-                        <span style="font-size:13px;font-weight:500;color:#5f6368;display:block;margin-bottom:6px;">${I18n.t("Current password")}</span>
-                        <input id="settings-email-password" type="password" placeholder="${I18n.t("Required to change email")}" autocomplete="current-password" style="width:100%;height:36px;border-radius:8px;border:1px solid #dadce0;padding:0 12px;font-size:14px;background:#fff;">
+                        <span style="font-size:13px;font-weight:500;color:var(--fd-text-muted);display:block;margin-bottom:6px;">${I18n.t("Current password")}</span>
+                        <input id="settings-email-password" type="password" placeholder="${I18n.t("Required to change email")}" autocomplete="current-password" style="width:100%;height:36px;border-radius:8px;border:1px solid var(--fd-border);padding:0 12px;font-size:14px;background:var(--fd-bg-elev);">
                     </label>
                     <button type="button" class="btn btn-secondary drive-settings-confirm-btn" id="settings-send-email-confirm">${I18n.t("Confirm")}</button>
                     ${pendingBanner}
-                    <div style="margin-top:8px;padding-top:20px;border-top:1px solid #e8eaed;">
-                        <div style="font-size:13px;font-weight:500;color:#5f6368;margin-bottom:8px;">${I18n.t("Keyboard shortcuts")}</div>
-                        <p style="margin:0 0 12px;font-size:12px;color:#5f6368;line-height:1.45;">
+                    <div style="margin-top:8px;padding-top:20px;border-top:1px solid var(--fd-border);">
+                        <div style="font-size:13px;font-weight:500;color:var(--fd-text-muted);margin-bottom:8px;">${I18n.t("Keyboard shortcuts")}</div>
+                        <p style="margin:0 0 12px;font-size:12px;color:var(--fd-text-muted);line-height:1.45;">
                             ${I18n.t("View keyboard shortcuts for navigating and managing files.")}
                         </p>
                         <button type="button" class="btn btn-secondary" id="settings-keyboard-shortcuts-btn">
                             ${I18n.t("Keyboard shortcuts")}
                         </button>
+                    </div>
+                    <div class="viewer-rules" id="settings-viewer-rules">
+                        <div class="viewer-rules-title">${I18n.t("How files open")}</div>
+                        <p class="viewer-rules-help">${I18n.t("Pick a viewer for a file extension. Markdown renders as a document, code opens in a code editor.")}</p>
+                        <div class="viewer-rules-list" id="settings-viewer-rules-list"></div>
+                        <div class="viewer-rule-add">
+                            <input id="settings-viewer-exts" type="text" placeholder="${I18n.t("Extensions, e.g. md,markdown")}" autocomplete="off">
+                            <select id="settings-viewer-scheme" aria-label="${I18n.t("Viewer")}"></select>
+                            <button type="button" class="btn btn-secondary" id="settings-viewer-add">${I18n.t("Add rule")}</button>
+                        </div>
+                        <span class="viewer-rules-note">${I18n.t("Saved in this browser. Types without a rule use their default viewer.")}</span>
                     </div>
                 </div>
                 <input id="settings-avatar-input" type="file" accept="image/*" hidden>
@@ -347,7 +430,7 @@ const App = (() => {
                         syncAvatarCache(updated.avatar_url || '');
                         refreshUserUI();
                         Components.toast(I18n.t("Profile updated"), 'success');
-                        Components.hideModal();
+                        closePageView();
                     } catch (err) {
                         Components.toast(I18n.error(err?.message) || I18n.t("Failed to save profile"), 'error');
                     }
@@ -423,7 +506,6 @@ const App = (() => {
                 const result = await API.requestEmailChange(newEmail, password);
                 Components.toast(I18n.t("Confirmation link sent to {0}", { 0: result.new_email_masked || newEmail }), 'success', { duration: 7000 });
                 if (passwordInput) passwordInput.value = '';
-                Components.hideModal();
                 openDriveSettings();
             } catch (err) {
                 Components.toast(I18n.error(err?.message) || I18n.t("Failed to request email change"), 'error');
@@ -434,9 +516,99 @@ const App = (() => {
         });
 
         document.getElementById('settings-keyboard-shortcuts-btn')?.addEventListener('click', () => {
-            Components.hideModal();
             FileManager.showShortcuts?.();
         });
+
+        // Per-extension viewer rules: which viewer opens a file type.
+        const viewerLabels = {
+            markdown: 'Markdown',
+            code: 'Code editor',
+            text: 'Plain text',
+            rich: 'Rich text',
+            json: 'JSON viewer',
+            image: 'Image',
+            pdf: 'PDF',
+            video: 'Video',
+            audio: 'Audio',
+            sheet: 'Spreadsheet',
+            office: 'Office document',
+            archive: 'Archive',
+            download: 'Download',
+        };
+        const viewerSchemes = (FileManager.viewerSchemes || []).slice();
+        const schemeOptions = (current) => viewerSchemes
+            .map((scheme) => `<option value="${scheme}"${scheme === current ? ' selected' : ''}>${esc(I18n.t(viewerLabels[scheme] || scheme))}</option>`)
+            .join('');
+        const rulesList = document.getElementById('settings-viewer-rules-list');
+        const extInput = document.getElementById('settings-viewer-exts');
+        const schemeSelect = document.getElementById('settings-viewer-scheme');
+        const addRuleBtn = document.getElementById('settings-viewer-add');
+
+        if (schemeSelect) schemeSelect.innerHTML = schemeOptions('markdown');
+
+        const renderViewerRules = () => {
+            if (!rulesList) return;
+            const rules = FileManager.getViewerRules?.() || [];
+            rulesList.innerHTML = rules.length
+                ? rules.map((rule, idx) => `
+                    <div class="viewer-rule">
+                        <code>${esc(rule.exts.replace(/,/g, ', '))}</code>
+                        <span class="viewer-rule-arrow">→</span>
+                        <select data-rule-scheme="${idx}" aria-label="${I18n.t("Viewer")}">${schemeOptions(rule.scheme)}</select>
+                        <button type="button" class="viewer-rule-remove" data-rule-remove="${idx}" aria-label="${I18n.t("Delete rule")}">✕</button>
+                    </div>`).join('')
+                : `<p class="viewer-rules-empty">${I18n.t("No rules yet. Every file uses its default viewer.")}</p>`;
+
+            rulesList.querySelectorAll('[data-rule-remove]').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const next = FileManager.getViewerRules?.() || [];
+                    next.splice(Number(btn.dataset.ruleRemove), 1);
+                    FileManager.saveViewerRules?.(next);
+                    renderViewerRules();
+                });
+            });
+
+            rulesList.querySelectorAll('[data-rule-scheme]').forEach((select) => {
+                select.addEventListener('change', () => {
+                    const next = FileManager.getViewerRules?.() || [];
+                    const idx = Number(select.dataset.ruleScheme);
+                    if (!next[idx]) return;
+                    next[idx].scheme = select.value;
+                    FileManager.saveViewerRules?.(next);
+                    renderViewerRules();
+                });
+            });
+        };
+
+        addRuleBtn?.addEventListener('click', () => {
+            const wanted = String(extInput?.value || '').split(',')
+                .map((ext) => ext.trim().replace(/^\./, '').toLowerCase())
+                .filter(Boolean);
+            if (!wanted.length) {
+                Components.toast(I18n.t("Enter at least one extension"), 'error');
+                return;
+            }
+            const incoming = new Set(wanted);
+            const rules = (FileManager.getViewerRules?.() || []).map((rule) => {
+                const rest = String(rule.exts).split(',')
+                    .map((ext) => ext.trim().toLowerCase())
+                    .filter((ext) => ext && !incoming.has(ext));
+                return { exts: rest.join(','), scheme: rule.scheme };
+            }).filter((rule) => rule.exts);
+            rules.push({ exts: [...incoming].join(','), scheme: schemeSelect?.value || 'markdown' });
+            FileManager.saveViewerRules?.(rules);
+            if (extInput) extInput.value = '';
+            renderViewerRules();
+            Components.toast(I18n.t("Viewer rule added"), 'success');
+        });
+
+        extInput?.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            addRuleBtn?.click();
+        });
+
+        renderViewerRules();
     }
 
     async function openSecurityCenter() {
@@ -457,7 +629,7 @@ const App = (() => {
         } catch { /* ignore */ }
 
         const requiredNote = required
-            ? `<p style="margin:12px 0 0;font-size:12px;color:#174ea6;line-height:1.45;">${I18n.t("Your administrator requires two-factor authentication (authenticator app or email).")}</p>`
+            ? `<p style="margin:12px 0 0;font-size:12px;color:var(--fd-accent);line-height:1.45;">${I18n.t("Your administrator requires two-factor authentication (authenticator app or email).")}</p>`
             : '';
 
         let needsRecovery = false;
@@ -467,14 +639,14 @@ const App = (() => {
             } catch { /* ignore */ }
         }
         const recoveryBanner = needsRecovery
-            ? `<div id="security-crypto-recovery-banner" style="margin-bottom:12px;padding:12px 14px;border-radius:8px;background:#fce8e6;color:#c5221f;font-size:13px;line-height:1.45;">
+            ? `<div id="security-crypto-recovery-banner" style="margin-bottom:12px;padding:12px 14px;border-radius:8px;background:var(--fd-bg-elev-2);color:#d1483f;font-size:13px;line-height:1.45;">
                 ${I18n.t("Server lost encryption account data, but encrypted file keys are still on the server. Enter your recovery code below to restore access.")}
             </div>`
             : '';
         const recoverySection = needsRecovery
             ? `<div id="security-crypto-recovery-section" style="margin-bottom:12px;">
                 <input id="security-crypto-recovery-input" type="text" placeholder="xxxx-xxxx-..."
-                    style="width:100%;height:40px;border-radius:8px;border:1px solid #dadce0;padding:0 12px;">
+                    style="width:100%;height:40px;border-radius:8px;border:1px solid var(--fd-border);padding:0 12px;">
                 <button type="button" class="btn btn-secondary" id="security-crypto-recovery-restore-btn" style="margin-top:8px;">
                     ${I18n.t("Restore encryption")}
                 </button>
@@ -482,79 +654,79 @@ const App = (() => {
             : '';
 
         const totpBody = totpEnabled
-            ? `<p style="margin:0;font-size:13px;color:#137333;line-height:1.45;">${I18n.t("Authenticator app is enabled{0}.", { 0: profile.totp_enrolled_at ? I18n.t(" (since {0})", { 0: esc(new Date(profile.totp_enrolled_at).toLocaleDateString(I18n.language === 'en' ? undefined : I18n.language)) }) : '' })}</p>
+            ? `<p style="margin:0;font-size:13px;color:#2f9b57;line-height:1.45;">${I18n.t("Authenticator app is enabled{0}.", { 0: profile.totp_enrolled_at ? I18n.t(" (since {0})", { 0: esc(new Date(profile.totp_enrolled_at).toLocaleDateString(I18n.language === 'en' ? undefined : I18n.language)) }) : '' })}</p>
                <button type="button" class="btn btn-secondary" id="security-totp-disable-btn" style="margin-top:12px;">${I18n.t("Disable authenticator")}</button>`
-            : `<p style="margin:0 0 12px;font-size:13px;color:#5f6368;line-height:1.45;">${I18n.t("Use Google Authenticator, Authy, or 1Password for sign-in codes. Preferred when both methods are enabled.")}</p>
+            : `<p style="margin:0 0 12px;font-size:13px;color:var(--fd-text-muted);line-height:1.45;">${I18n.t("Use Google Authenticator, Authy, or 1Password for sign-in codes. Preferred when both methods are enabled.")}</p>
                <button type="button" class="btn btn-primary" id="security-totp-setup-btn">${I18n.t("Set up authenticator")}</button>
                <div id="security-totp-setup-panel" class="hidden" style="margin-top:14px;"></div>`;
 
         const emailCanDisable = !(required && !totpEnabled);
         const emailBody = emailEnabled
-            ? `<p style="margin:0;font-size:13px;color:#137333;line-height:1.45;">${I18n.t("Email verification codes are enabled for {0}.", { 0: esc(profile.email || I18n.t("your email")) })}</p>
+            ? `<p style="margin:0;font-size:13px;color:#2f9b57;line-height:1.45;">${I18n.t("Email verification codes are enabled for {0}.", { 0: esc(profile.email || I18n.t("your email")) })}</p>
                <button type="button" class="btn btn-secondary" id="security-email-2fa-disable-btn" style="margin-top:12px;" ${emailCanDisable ? '' : 'disabled'}>${I18n.t("Disable email codes")}</button>
-               ${emailCanDisable ? '' : `<p style="margin:8px 0 0;font-size:12px;color:#174ea6;line-height:1.45;">${I18n.t("Required by your administrator until an authenticator app is set up.")}</p>`}`
-            : `<p style="margin:0 0 12px;font-size:13px;color:#5f6368;line-height:1.45;">${I18n.t("Protect your account with a 6-digit code sent to {0} each time you sign in.", { 0: esc(profile.email || I18n.t("your email")) })}</p>
+               ${emailCanDisable ? '' : `<p style="margin:8px 0 0;font-size:12px;color:var(--fd-accent);line-height:1.45;">${I18n.t("Required by your administrator until an authenticator app is set up.")}</p>`}`
+            : `<p style="margin:0 0 12px;font-size:13px;color:var(--fd-text-muted);line-height:1.45;">${I18n.t("Protect your account with a 6-digit code sent to {0} each time you sign in.", { 0: esc(profile.email || I18n.t("your email")) })}</p>
                <button type="button" class="btn btn-primary" id="security-email-2fa-enable-btn">${I18n.t("Enable email codes")}</button>
                ${requiredNote}`;
 
         const phoneTrustedNote = phoneStatus.has_trusted_mobile
-            ? `<p style="margin:8px 0 0;font-size:12px;color:#137333;line-height:1.45;">${I18n.t("Trusted FreeDrive mobile app detected.")}</p>`
-            : `<p style="margin:8px 0 0;font-size:12px;color:#b06000;line-height:1.45;">${I18n.t("No trusted mobile app signed in yet. Install FreeDrive on your phone and stay signed in.")}</p>`;
+            ? `<p style="margin:8px 0 0;font-size:12px;color:#2f9b57;line-height:1.45;">${I18n.t("Trusted FreeDrive mobile app detected.")}</p>`
+            : `<p style="margin:8px 0 0;font-size:12px;color:#c07a1c;line-height:1.45;">${I18n.t("No trusted mobile app signed in yet. Install FreeDrive on your phone and stay signed in.")}</p>`;
         const phoneBody = phoneEnabled
-            ? `<p style="margin:0;font-size:13px;color:#137333;line-height:1.45;">${I18n.t("Phone sign-in prompts are enabled.")}</p>
+            ? `<p style="margin:0;font-size:13px;color:#2f9b57;line-height:1.45;">${I18n.t("Phone sign-in prompts are enabled.")}</p>
                ${phoneTrustedNote}
                <button type="button" class="btn btn-secondary" id="security-phone-approval-disable-btn" style="margin-top:12px;">${I18n.t("Disable phone prompts")}</button>`
-            : `<p style="margin:0 0 12px;font-size:13px;color:#5f6368;line-height:1.45;">${I18n.t("When you sign in on a new computer or browser, FreeDrive can ask your phone to approve instead of an authenticator code. Requires the FreeDrive mobile app signed in.")}</p>
+            : `<p style="margin:0 0 12px;font-size:13px;color:var(--fd-text-muted);line-height:1.45;">${I18n.t("When you sign in on a new computer or browser, FreeDrive can ask your phone to approve instead of an authenticator code. Requires the FreeDrive mobile app signed in.")}</p>
                <button type="button" class="btn btn-primary" id="security-phone-approval-enable-btn">${I18n.t("Enable phone prompts")}</button>
                ${phoneTrustedNote}`;
 
-        Components.showModal(I18n.t("Security"), `
-            <div class="drive-settings-modal" style="padding:8px 0;display:flex;flex-direction:column;gap:16px;">
-                <div style="border:1px solid #e8eaed;border-radius:12px;padding:16px 18px;background:#fff;">
-                    <div style="font-size:15px;font-weight:600;color:#202124;margin-bottom:4px;">${I18n.t("Authenticator app")}</div>
-                    <div style="font-size:13px;color:#5f6368;line-height:1.45;margin-bottom:12px;">${I18n.t("Protect your account with a time-based code from an authenticator app.")}</div>
+        showPageView(I18n.t("安全设置"), I18n.t("双重验证、设备与加密。"), `
+            <div class="drive-settings-modal drive-security-view">
+                <div style="border:1px solid var(--fd-border);border-radius:12px;padding:16px 18px;background:var(--fd-bg-elev);">
+                    <div style="font-size:15px;font-weight:600;color:var(--fd-text);margin-bottom:4px;">${I18n.t("Authenticator app")}</div>
+                    <div style="font-size:13px;color:var(--fd-text-muted);line-height:1.45;margin-bottom:12px;">${I18n.t("Protect your account with a time-based code from an authenticator app.")}</div>
                     ${totpBody}
                 </div>
-                <div style="border:1px solid #e8eaed;border-radius:12px;padding:16px 18px;background:#fff;">
-                    <div style="font-size:15px;font-weight:600;color:#202124;margin-bottom:4px;">${I18n.t("Email two-factor authentication")}</div>
-                    <div style="font-size:13px;color:#5f6368;line-height:1.45;margin-bottom:12px;">${I18n.t("Protect your account with a verification code sent by email.")}</div>
+                <div style="border:1px solid var(--fd-border);border-radius:12px;padding:16px 18px;background:var(--fd-bg-elev);">
+                    <div style="font-size:15px;font-weight:600;color:var(--fd-text);margin-bottom:4px;">${I18n.t("Email two-factor authentication")}</div>
+                    <div style="font-size:13px;color:var(--fd-text-muted);line-height:1.45;margin-bottom:12px;">${I18n.t("Protect your account with a verification code sent by email.")}</div>
                     ${emailBody}
                 </div>
-                <div style="border:1px solid #e8eaed;border-radius:12px;padding:16px 18px;background:#fff;">
-                    <div style="font-size:15px;font-weight:600;color:#202124;margin-bottom:4px;">${I18n.t("Phone sign-in prompts")}</div>
-                    <div style="font-size:13px;color:#5f6368;line-height:1.45;margin-bottom:12px;">${I18n.t("Approve sign-ins from your phone, like Google Prompt.")}</div>
+                <div style="border:1px solid var(--fd-border);border-radius:12px;padding:16px 18px;background:var(--fd-bg-elev);">
+                    <div style="font-size:15px;font-weight:600;color:var(--fd-text);margin-bottom:4px;">${I18n.t("Phone sign-in prompts")}</div>
+                    <div style="font-size:13px;color:var(--fd-text-muted);line-height:1.45;margin-bottom:12px;">${I18n.t("Approve sign-ins from your phone, like Google Prompt.")}</div>
                     ${phoneBody}
                 </div>
-                <div style="border:1px solid #e8eaed;border-radius:12px;padding:16px 18px;background:#fff;">
+                <div style="border:1px solid var(--fd-border);border-radius:12px;padding:16px 18px;background:var(--fd-bg-elev);">
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px;">
-                        <div style="font-size:15px;font-weight:600;color:#202124;">${I18n.t("Devices")}</div>
+                        <div style="font-size:15px;font-weight:600;color:var(--fd-text);">${I18n.t("Devices")}</div>
                         <button type="button" class="btn btn-secondary" id="security-revoke-others-btn" style="font-size:12px;height:32px;">
                             ${I18n.t("Sign out other devices")}
                         </button>
                     </div>
-                    <p style="margin:0 0 12px;font-size:12px;color:#5f6368;line-height:1.45;">
+                    <p style="margin:0 0 12px;font-size:12px;color:var(--fd-text-muted);line-height:1.45;">
                         ${I18n.t("Devices currently signed in to your account. Signing out a device forces it to log in again.")}
                     </p>
                     <div id="security-sessions-list" style="display:flex;flex-direction:column;gap:8px;">
-                        <div style="font-size:13px;color:#5f6368;">${I18n.t("Loading devices…")}</div>
+                        <div style="font-size:13px;color:var(--fd-text-muted);">${I18n.t("Loading devices…")}</div>
                     </div>
                 </div>
-                <div style="border:1px solid #e8eaed;border-radius:12px;padding:16px 18px;background:#fff;">
-                    <div style="font-size:15px;font-weight:600;color:#202124;margin-bottom:8px;">${I18n.t("Encryption")}</div>
+                <div style="border:1px solid var(--fd-border);border-radius:12px;padding:16px 18px;background:var(--fd-bg-elev);">
+                    <div style="font-size:15px;font-weight:600;color:var(--fd-text);margin-bottom:8px;">${I18n.t("Encryption")}</div>
                     ${recoveryBanner}
-                    <p style="margin:0 0 8px;font-size:12px;color:#5f6368;line-height:1.45;">
+                    <p style="margin:0 0 8px;font-size:12px;color:var(--fd-text-muted);line-height:1.45;">
                         ${I18n.t("Status:")} <strong id="security-crypto-status">${window.CryptoSync?.isUnlocked?.() ? I18n.t("Active") : I18n.t("Inactive")}</strong>
                         ${I18n.t("— encryption unlocks automatically when you sign in. Keys sync across your devices.")}
                     </p>
                     ${recoverySection}
-                    <details style="font-size:13px;color:#5f6368;margin-bottom:12px;">
+                    <details style="font-size:13px;color:var(--fd-text-muted);margin-bottom:12px;">
                         <summary style="cursor:pointer;">${I18n.t("Advanced: rotate encryption key")}</summary>
                         <button type="button" class="btn btn-secondary" id="security-crypto-rotate-btn" style="margin-top:8px;">
                             ${I18n.t("Rotate encryption key")}
                         </button>
                     </details>
-                    <div style="font-size:13px;font-weight:500;color:#5f6368;margin-bottom:6px;">${I18n.t("Manual backup (optional)")}</div>
-                    <p style="margin:0 0 12px;font-size:12px;color:#5f6368;line-height:1.45;">
+                    <div style="font-size:13px;font-weight:500;color:var(--fd-text-muted);margin-bottom:6px;">${I18n.t("Manual backup (optional)")}</div>
+                    <p style="margin:0 0 12px;font-size:12px;color:var(--fd-text-muted);line-height:1.45;">
                         ${I18n.t("Export/import below only if you need to move keys manually between browsers.")}
                     </p>
                     <div style="display:flex;flex-wrap:wrap;gap:8px;">
@@ -597,9 +769,9 @@ const App = (() => {
         document.getElementById('security-phone-approval-disable-btn')?.addEventListener('click', () => setPhoneApproval(false));
 
         const showBackupCodes = (codes) => {
-            const list = (codes || []).map((c) => `<code style="display:inline-block;margin:2px 6px 2px 0;padding:4px 8px;background:#f1f3f4;border-radius:6px;">${esc(c)}</code>`).join('');
+            const list = (codes || []).map((c) => `<code style="display:inline-block;margin:2px 6px 2px 0;padding:4px 8px;background:var(--fd-bg-elev-2);border-radius:6px;">${esc(c)}</code>`).join('');
             Components.showModal(I18n.t("Backup codes"), `
-                <p style="margin:0 0 12px;font-size:13px;color:#5f6368;line-height:1.45;">
+                <p style="margin:0 0 12px;font-size:13px;color:var(--fd-text-muted);line-height:1.45;">
                     ${I18n.t("Save these one-time backup codes somewhere safe. Each code can be used once if you lose access to your authenticator.")}
                 </p>
                 <div style="line-height:1.8;">${list || I18n.t("No codes returned.")}</div>
@@ -616,12 +788,12 @@ const App = (() => {
                 panel.classList.remove('hidden');
                 panel.innerHTML = `
                     <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start;">
-                        <img src="${esc(setup.qr)}" alt="${I18n.t("Authenticator QR code")}" width="160" height="160" style="border:1px solid #e8eaed;border-radius:8px;">
+                        <img src="${esc(setup.qr)}" alt="${I18n.t("Authenticator QR code")}" width="160" height="160" style="border:1px solid var(--fd-border);border-radius:8px;">
                         <div style="flex:1;min-width:180px;">
-                            <p style="margin:0 0 8px;font-size:13px;color:#5f6368;line-height:1.45;">${I18n.t("Scan this QR code, or enter the secret manually:")}</p>
-                            <code style="display:block;word-break:break-all;padding:8px 10px;background:#f1f3f4;border-radius:8px;font-size:12px;">${esc(setup.secret)}</code>
+                            <p style="margin:0 0 8px;font-size:13px;color:var(--fd-text-muted);line-height:1.45;">${I18n.t("Scan this QR code, or enter the secret manually:")}</p>
+                            <code style="display:block;word-break:break-all;padding:8px 10px;background:var(--fd-bg-elev-2);border-radius:8px;font-size:12px;">${esc(setup.secret)}</code>
                             <input id="security-totp-confirm-code" type="text" inputmode="numeric" maxlength="8" placeholder="${I18n.t("6-digit code")}"
-                                style="width:100%;height:40px;margin-top:12px;border-radius:8px;border:1px solid #dadce0;padding:0 12px;">
+                                style="width:100%;height:40px;margin-top:12px;border-radius:8px;border:1px solid var(--fd-border);padding:0 12px;">
                             <button type="button" class="btn btn-primary" id="security-totp-confirm-btn" style="margin-top:8px;">${I18n.t("Confirm")}</button>
                         </div>
                     </div>`;
@@ -686,12 +858,12 @@ const App = (() => {
 
         const renderSessions = async () => {
             if (!sessionsListEl) return;
-            sessionsListEl.innerHTML = `<div style="font-size:13px;color:#5f6368;">${I18n.t("Loading devices…")}</div>`;
+            sessionsListEl.innerHTML = `<div style="font-size:13px;color:var(--fd-text-muted);">${I18n.t("Loading devices…")}</div>`;
             try {
                 const data = await API.auth.getSessions();
                 const sessions = Array.isArray(data?.sessions) ? data.sessions : [];
                 if (!sessions.length) {
-                    sessionsListEl.innerHTML = `<div style="font-size:13px;color:#5f6368;">${I18n.t("No active devices.")}</div>`;
+                    sessionsListEl.innerHTML = `<div style="font-size:13px;color:var(--fd-text-muted);">${I18n.t("No active devices.")}</div>`;
                     return;
                 }
                 sessionsListEl.innerHTML = sessions.map((s) => {
@@ -699,17 +871,17 @@ const App = (() => {
                         ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v10H3V6a1 1 0 0 1 1-1zm-1 13h18v2H3v-2z"/></svg>'
                         : '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-5v2h2v2H7v-2h2v-2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v7h16V6H4z"/></svg>';
                     const badge = s.current
-                        ? `<span style="display:inline-block;margin-left:8px;padding:2px 8px;border-radius:999px;background:#e6f4ea;color:#137333;font-size:11px;font-weight:600;">${I18n.t("This device")}</span>`
+                        ? `<span style="display:inline-block;margin-left:8px;padding:2px 8px;border-radius:999px;background:var(--fd-accent-soft);color:#2f9b57;font-size:11px;font-weight:600;">${I18n.t("This device")}</span>`
                         : '';
                     const revokeBtn = s.current
                         ? ''
                         : `<button type="button" class="btn btn-secondary security-revoke-session-btn" data-session-id="${esc(s.id)}" style="font-size:12px;height:30px;">${I18n.t("Sign out")}</button>`;
-                    return `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid #e8eaed;border-radius:10px;background:#fff;">
+                    return `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid var(--fd-border);border-radius:10px;background:var(--fd-bg-elev);">
                         <div style="display:flex;align-items:flex-start;gap:12px;min-width:0;">
-                            <div style="color:#5f6368;margin-top:2px;">${icon}</div>
+                            <div style="color:var(--fd-text-muted);margin-top:2px;">${icon}</div>
                             <div style="min-width:0;">
-                                <div style="font-size:14px;font-weight:500;color:#202124;">${esc(s.device_name ? I18n.device(s.device_name) : I18n.t("Unknown device"))}${badge}</div>
-                                <div style="font-size:12px;color:#5f6368;margin-top:2px;">${I18n.t("{3} · Last active {4}", { 3: esc(s.ip_address || '—'), 4: esc(formatSessionTime(s.last_seen_at)) })}</div>
+                                <div style="font-size:14px;font-weight:500;color:var(--fd-text);">${esc(s.device_name ? I18n.device(s.device_name) : I18n.t("Unknown device"))}${badge}</div>
+                                <div style="font-size:12px;color:var(--fd-text-muted);margin-top:2px;">${I18n.t("{3} · Last active {4}", { 3: esc(s.ip_address || '—'), 4: esc(formatSessionTime(s.last_seen_at)) })}</div>
                             </div>
                         </div>
                         ${revokeBtn}
@@ -733,7 +905,7 @@ const App = (() => {
                     });
                 });
             } catch (err) {
-                sessionsListEl.innerHTML = `<div style="font-size:13px;color:#c5221f;">${esc(I18n.error(err?.message) || I18n.t("Failed to load devices"))}</div>`;
+                sessionsListEl.innerHTML = `<div style="font-size:13px;color:#d1483f;">${esc(I18n.error(err?.message) || I18n.t("Failed to load devices"))}</div>`;
             }
         };
 
@@ -851,15 +1023,26 @@ const App = (() => {
             history.replaceState(null, '', legacyPath || '/files');
         }
 
+        // Apply the saved them before anything becomes visible, so the sign-in
+        // screen and the visitor view both open in the chosen colours.
+        applyTheme(currentThem());
+
         Components.init();
         Auth.init();
         Upload.init();
         FileManager.init();
-        if (API.isLoggedIn()) SidebarTree.init();
 
         if (API.isLoggedIn()) {
             if (window.location.pathname === '/login') {
                 history.replaceState(null, '', '/');
+            }
+            showApp();
+        } else if (isPublicShareRoute()) {
+            // A visitor may browse the published shared directories without an
+            // account. Everything else stays behind the sign-in screen.
+            document.getElementById('app')?.classList.add('anonymus');
+            if (window.location.pathname === '/public') {
+                history.replaceState(null, '', '/shared-dirs');
             }
             showApp();
         } else {
@@ -871,7 +1054,14 @@ const App = (() => {
         }
 
         bindGlobalUI();
-        window.addEventListener('popstate', handleRoute);
+        window.addEventListener('popstate', () => {
+            // The visitor may come back from the sign-in screen to a public
+            // route; showAuth() hid the app shell, so reveal it for visitors.
+            if (!API.isLoggedIn() && isPublicShareRoute()) {
+                showVisitorShell();
+            }
+            handleRoute();
+        });
         
         // Attach ripple effect to interactive elements
         initRipple();
@@ -978,7 +1168,10 @@ const App = (() => {
             if (link.target || link.hasAttribute('download')) return;
             const url = new URL(link.href, window.location.origin);
             if (url.origin !== window.location.origin) return;
-            const isAppRoute = /^\/(?:home|files|computers|recent|starred|shared-with|shared-by|offline|trash|activity|storage|open)(?:\/|$)/.test(url.pathname)
+            const isAppRoute = /^\/(?:home|files|computers|recent|starred|shared-with|shared-by|offline|trash|activity|storage|settings|security|open|search)(?:\/|$)/.test(url.pathname)
+                || /^\/mounts(?:\/|$)/.test(url.pathname)
+                || /^\/public-share(?:\/|$)/.test(url.pathname)
+                || /^\/shared-dirs(?:\/|$)/.test(url.pathname)
                 || /^\/admin(?:\/|$)/.test(url.pathname);
             if (!isAppRoute) return;
             event.preventDefault();
@@ -1093,13 +1286,23 @@ const App = (() => {
             closeMobileSidebar();
         });
 
-        document.getElementById('topbar-settings')?.addEventListener('click', () => {
-            openDriveSettings();
+        // Them switcher: the topbar popup and the small corner switch on the
+        // sign-in screen share the same data-theme buttons.
+        const themDrop = document.getElementById('them-dropdown');
+        document.getElementById('topbar-theme')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            themDrop?.classList.toggle('hidden');
         });
-        document.getElementById('topbar-security')?.addEventListener('click', () => {
-            openSecurityCenter();
+        document.addEventListener('click', (e) => {
+            if (e.target.closest('#topbar-theme, #them-dropdown')) return;
+            themDrop?.classList.add('hidden');
         });
-
+        document.querySelectorAll('[data-theme]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                applyTheme(btn.getAttribute('data-theme'));
+                themDrop?.classList.add('hidden');
+            });
+        });
         const shouldIgnorePanelDismiss = (target) => {
             if (!target) return true;
             if (target.closest('#details-panel, #notifications-panel, #notifications-btn, #info-btn')) return true;
@@ -1152,13 +1355,19 @@ const App = (() => {
 
         document.getElementById('file-input')?.addEventListener('change', (e) => {
             const files = e.target.files;
-            if (files?.length) Upload.handleFiles(files);
+            if (files?.length) {
+                if (FileManager.isMountView?.()) FileManager.mountUploadFiles(files);
+                else Upload.handleFiles(files);
+            }
             e.target.value = '';
         });
 
         document.getElementById('folder-input')?.addEventListener('change', (e) => {
             const files = e.target.files;
-            if (files?.length) Upload.handleFolderFiles(files);
+            if (files?.length) {
+                if (FileManager.isMountView?.()) FileManager.mountUploadFiles(files);
+                else Upload.handleFolderFiles(files);
+            }
             e.target.value = '';
         });
 
@@ -1184,6 +1393,19 @@ const App = (() => {
                 e.preventDefault();
                 dragCounter = 0;
                 document.getElementById('drop-overlay')?.classList.add('hidden');
+                if (FileManager.isMountView?.()) {
+                    if (!FileManager.canAcceptUploads()) {
+                        Components.toast(I18n.t("This shared drive is read-only"), 'info');
+                        return;
+                    }
+                    try {
+                        const files = await Upload.collectFromDataTransfer(e.dataTransfer);
+                        if (files.length) FileManager.mountUploadFiles(files);
+                    } catch {
+                        Components.toast(I18n.t("Could not read dropped files"), 'error');
+                    }
+                    return;
+                }
                 if (!FileManager.canAcceptUploads()) {
                     Components.toast(I18n.t("Connect a computer to upload files here"), 'info');
                     return;
@@ -1259,7 +1481,7 @@ const App = (() => {
 
         document.getElementById('help-shortcuts')?.addEventListener('click', () => FileManager.showShortcuts());
         document.getElementById('help-feedback')?.addEventListener('click', () => {
-            Components.showModal(I18n.t("Send feedback"), `<p style="margin:0;color:#5f6368;font-size:14px;line-height:1.45;">${I18n.t("Email your administrator or open an issue in the FreeDrive repository with steps to reproduce and screenshots.")}</p>`, [{ text: 'OK', class: 'btn-primary' }]);
+            Components.showModal(I18n.t("Send feedback"), `<p style="margin:0;color:var(--fd-text-muted);font-size:14px;line-height:1.45;">${I18n.t("Email your administrator or open an issue in the FreeDrive repository with steps to reproduce and screenshots.")}</p>`, [{ text: 'OK', class: 'btn-primary' }]);
         });
         document.getElementById('help-center')?.addEventListener('click', () => {
             window.open('https://github.com/abdullaabdullazade/freedrive', '_blank', 'noopener');
@@ -1313,7 +1535,6 @@ const App = (() => {
                 await CryptoSync.lockAndClearDevice();
             }
             API.clearAuth();
-            SidebarTree.invalidateAll();
             history.replaceState(null, '', '/login');
             showAuth();
         });
@@ -1324,11 +1545,37 @@ const App = (() => {
             handleRoute();
         });
 
+        // ── Visitor → sign-in from the public shared directories ──
+        // A visitor who has no account can still read the published shared
+        // directories. The banner and the sidebar entry both take the visitor
+        // to the sign-in screen without reloading the page, and the folder
+        // being read is kept so the account comes back to it afterwards.
+        const enterSignInFromPublic = (event) => {
+            event?.preventDefault?.();
+            const here = `${window.location.pathname}${window.location.search}`;
+            if (isPublicShareRoute(window.location.pathname)) {
+                // Kept so the account returns to the folder it was reading.
+                Auth.rememberReturnRoute?.(here);
+            }
+            history.pushState(null, '', '/login');
+            showAuth();
+            window.setTimeout(() => document.getElementById('login-email')?.focus(), 60);
+        };
+        document.getElementById('public-signin-btn')?.addEventListener('click', enterSignInFromPublic);
+        // The sidebar entry is a plain link so it also works before this script
+        // runs; intercept it here to avoid a full page load.
+        document.getElementById('nav-signin')?.addEventListener('click', enterSignInFromPublic);
+        document.getElementById('public-signin-banner')?.addEventListener('click', (event) => {
+            if (event.target.closest('#public-signin-btn')) return;
+            enterSignInFromPublic(event);
+        });
+
         document.getElementById('bulk-share')?.addEventListener('click', () => FileManager.bulkShare());
         document.getElementById('bulk-download')?.addEventListener('click', () => FileManager.bulkDownload());
         document.getElementById('bulk-move')?.addEventListener('click', () => FileManager.bulkMove());
         document.getElementById('bulk-restore')?.addEventListener('click', () => FileManager.bulkRestore());
         document.getElementById('bulk-delete')?.addEventListener('click', () => FileManager.bulkDelete());
+        document.getElementById('bulk-clear')?.addEventListener('click', () => FileManager.deselectAll());
 
         document.getElementById('free-space-btn')?.addEventListener('click', () => FileManager.showLargestFiles());
 
@@ -1381,6 +1628,7 @@ const App = (() => {
     async function showApp() {
         document.getElementById('auth-screen').classList.add('hidden');
         document.getElementById('app').classList.remove('hidden');
+        document.getElementById('app')?.classList.toggle('anonymus', !API.isLoggedIn());
 
         const user = API.getUser();
         if (user) {
@@ -1393,20 +1641,34 @@ const App = (() => {
         }
 
         const prefs = getUserPrefs();
-        applyTheme(prefs.theme || 'system');
+        applyTheme(currentThem());
         if (window.location.pathname === '/') {
             history.replaceState(null, '', cleanRoute(prefs.startPage || '/files'));
         }
 
-        SidebarTree.init();
-        if (window.CryptoSync?.ensureUnlockedOnAppLoad) {
+        if (API.isLoggedIn() && window.CryptoSync?.ensureUnlockedOnAppLoad) {
             await CryptoSync.ensureUnlockedOnAppLoad();
         }
         handleRoute();
     }
 
+    // The public shared directories page is reachable with and without a token.
+    function isPublicShareRoute(route = window.location.pathname) {
+        return route === '/public' || route === '/shared-dirs' || route.startsWith('/shared-dirs/');
+    }
+
+    // A visitor may press the browser back button while the sign-in screen is
+    // up, which lands on a public route again. Reveal the app shell without
+    // re-running the hole boot (showApp would call handleRoute recursively).
+    function showVisitorShell() {
+        document.getElementById('auth-screen')?.classList.add('hidden');
+        document.getElementById('app')?.classList.remove('hidden');
+        document.getElementById('app')?.classList.toggle('anonymus', !API.isLoggedIn());
+    }
+
     function setLayoutMode(isAdminMode) {
         const app = document.getElementById('app');
+        resetPageView();
         app?.classList.toggle('admin-mode', Boolean(isAdminMode));
         if (isAdminMode) {
             document.getElementById('details-panel')?.classList.add('hidden');
@@ -1436,7 +1698,7 @@ const App = (() => {
     }
 
     async function handleRoute() {
-        if (!API.isLoggedIn()) return;
+        if (!API.isLoggedIn() && !isPublicShareRoute()) return;
 
         try {
         let route = window.location.pathname;
@@ -1444,6 +1706,36 @@ const App = (() => {
         if (route === '/admin') {
             history.replaceState(null, '', '/admin/dashboard');
             route = '/admin/dashboard';
+        }
+
+        // Published host directories use the ordinary drive browser, so both
+        // the sidebar entry and an anonymous visit land on the same page.
+        if (route === '/public') {
+            navigate('/shared-dirs', { replace: true });
+            return;
+        }
+        if (route === '/shared-dirs') {
+            setActiveNav('public-share');
+            setLayoutMode(false);
+            FileManager.loadPublicShares();
+            return;
+        }
+        if (route.startsWith('/shared-dirs/')) {
+            setActiveNav('public-share');
+            setLayoutMode(false);
+            const mountId = decodeURIComponent(route.split('/')[2] || '');
+            const path = new URLSearchParams(window.location.search).get('path') || '';
+            if (mountId) {
+                FileManager.loadMountDir(mountId, path, true);
+                return;
+            }
+            navigate('/shared-dirs', { replace: true });
+            return;
+        }
+
+        if (!API.isLoggedIn()) {
+            navigate('/shared-dirs', { replace: true });
+            return;
         }
 
         const user = API.getUser() || {};
@@ -1518,6 +1810,28 @@ const App = (() => {
             FileManager.loadStoragePage();
             return;
         }
+        // A text search has its own route so the results survive a page refresh
+        // and the browser back button, instead of being a transient page state.
+        if (route === '/search') {
+            setActiveNav('files');
+            const q = new URLSearchParams(window.location.search).get('q') || '';
+            if (q) {
+                FileManager.loadSearch(decodeURIComponent(q));
+                return;
+            }
+            navigate('/files', { replace: true });
+            return;
+        }
+        if (route === '/settings') {
+            setActiveNav('setings');
+            await openDriveSettings();
+            return;
+        }
+        if (route === '/security') {
+            setActiveNav('security');
+            await openSecurityCenter();
+            return;
+        }
         if (route.startsWith('/open/')) {
             const fileId = route.slice('/open/'.length).split('/')[0];
             const storedKey = sessionStorage.getItem(`fd_open_key_${fileId}`) || '';
@@ -1528,7 +1842,6 @@ const App = (() => {
             if (window.location.hash) history.replaceState(null, '', route);
             setActiveNav('files');
             FileManager.loadFolder(null);
-            SidebarTree.syncWithRoute();
             if (fileId) {
                 setTimeout(async () => {
                     try {
@@ -1550,11 +1863,25 @@ const App = (() => {
             return;
         }
 
+        if (route === '/mounts') {
+            navigate('/files', { replace: true });
+            return;
+        }
+        if (route.startsWith('/mounts/')) {
+            const segments = route.split('/').filter(Boolean);
+            const mountId = decodeURIComponent(segments[1] || '');
+            const path = new URLSearchParams(window.location.search).get('path') || '';
+            if (mountId) {
+                // Shared directories live inside My Drive, so keep that nav active.
+                setActiveNav('files');
+                FileManager.loadMountDir(mountId, path);
+                return;
+            }
+        }
         if (route === '/files' || route.startsWith('/files/')) {
             setActiveNav('files');
             const folderId = route.split('/')[2] || null;
             FileManager.loadFolder(folderId);
-            SidebarTree.syncWithRoute();
             return;
         }
 

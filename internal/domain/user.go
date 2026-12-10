@@ -57,6 +57,8 @@ type InviteLink struct {
 	CreatedBy  string     `json:"created_by"`
 	Email      string     `json:"email,omitempty"`
 	Role       Role       `json:"role"`
+	// GroupID is the user group the invited account joins on registration.
+	GroupID    string     `json:"group_id,omitempty"`
 	QuotaBytes int64      `json:"quota_bytes"`
 	MaxUses    int        `json:"max_uses"`
 	UsedCount  int        `json:"used_count"`

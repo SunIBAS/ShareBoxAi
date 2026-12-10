@@ -161,9 +161,23 @@ func (h *AdminHandler) CreateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, err := h.authService.Register(r.Context(), req.Email, req.Username, req.Password, "")
+	// The administrator creates accounts directly, so this path is not bound to
+	// the public registration mode (a fresh install defaults to "invite", which
+	// would otherwise refuse every admin-created account).
+	user, err := h.authService.RegisterByAdmin(r.Context(), req.Email, req.Username, req.Password, "", nil)
 	if err != nil {
-		writeError(w, err.Error(), http.StatusBadRequest)
+		switch err {
+		case service.ErrUserExists:
+			writeError(w, "user with this email already exists", http.StatusConflict)
+		case service.ErrUsernameTaken:
+			writeError(w, "user with this username already exists", http.StatusConflict)
+		case service.ErrInvalidEmail:
+			writeError(w, "invalid email address", http.StatusBadRequest)
+		case service.ErrInvalidPassword:
+			writeError(w, "password is required", http.StatusBadRequest)
+		default:
+			writeError(w, err.Error(), http.StatusBadRequest)
+		}
 		return
 	}
 
@@ -439,6 +453,7 @@ func (h *AdminHandler) CreateInvite(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		MaxUses    int    `json:"max_uses"`
 		Role       string `json:"role"`
+		GroupID    string `json:"group_id"`
 		QuotaBytes int64  `json:"quota_bytes"`
 		Email      string `json:"email"`
 		Message    string `json:"message"`
@@ -453,6 +468,23 @@ func (h *AdminHandler) CreateInvite(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, "invalid request body", http.StatusBadRequest)
 		return
+	}
+
+	// The user group is what an invite carries now: the invited account joins
+	// that group on registration and inherits its whole permission profile.
+	groupID := strings.TrimSpace(req.GroupID)
+	groupName := ""
+	if h.groupRepo != nil {
+		if groupID != "" {
+			group, err := h.groupRepo.GetByID(r.Context(), groupID)
+			if err != nil || group == nil {
+				writeError(w, "user group not found", http.StatusBadRequest)
+				return
+			}
+			groupName = group.Name
+		}
+	} else {
+		groupID = ""
 	}
 
 	if req.Role == "" {
@@ -473,6 +505,7 @@ func (h *AdminHandler) CreateInvite(w http.ResponseWriter, r *http.Request) {
 		CreatedBy:  userID,
 		Email:      inviteEmail,
 		Role:       domain.Role(req.Role),
+		GroupID:    groupID,
 		QuotaBytes: req.QuotaBytes,
 		MaxUses:    req.MaxUses,
 	}
@@ -531,11 +564,11 @@ func (h *AdminHandler) CreateInvite(w http.ResponseWriter, r *http.Request) {
 			message := strings.TrimSpace(req.Message)
 
 			body := fmt.Sprintf(
-				email.T("Hello %s,\n\nYou've been invited to join FreeDrive.\n\nInvite link:\n%s\n\nSign in email (required): %s\nRole: %s\nQuota: %.1f GB\n"),
+				email.T("Hello %s,\n\nYou've been invited to join FreeDrive.\n\nInvite link:\n%s\n\nEmail (required): %s\nUser group: %s\nQuota: %.1f GB\n"),
 				displayName,
 				inviteURL,
 				inviteEmail,
-				email.Role(string(invite.Role)),
+				groupName,
 				float64(invite.QuotaBytes)/(1024*1024*1024),
 			)
 			if message != "" {
@@ -559,6 +592,8 @@ func (h *AdminHandler) CreateInvite(w http.ResponseWriter, r *http.Request) {
 		"created_by":  invite.CreatedBy,
 		"email":       invite.Email,
 		"role":        invite.Role,
+		"group_id":    invite.GroupID,
+		"group_name":  groupName,
 		"quota_bytes": invite.QuotaBytes,
 		"max_uses":    invite.MaxUses,
 		"used_count":  invite.UsedCount,
@@ -576,6 +611,7 @@ func (h *AdminHandler) ResendInvite(w http.ResponseWriter, r *http.Request) {
 		Email      string `json:"email"`
 		Code       string `json:"code"`
 		Role       string `json:"role"`
+		GroupID    string `json:"group_id"`
 		QuotaBytes int64  `json:"quota_bytes"`
 		Message    string `json:"message"`
 		SMTPServer string `json:"smtp_server"`
@@ -641,9 +677,11 @@ func (h *AdminHandler) ResendInvite(w http.ResponseWriter, r *http.Request) {
 	if recipientEmail != "" {
 		inviteURL = fmt.Sprintf("%s&email=%s", inviteURL, url.QueryEscape(recipientEmail))
 	}
-	role := strings.TrimSpace(req.Role)
-	if role == "" {
-		role = "user"
+	groupLabel := ""
+	if groupID := strings.TrimSpace(req.GroupID); groupID != "" && h.groupRepo != nil {
+		if group, err := h.groupRepo.GetByID(r.Context(), groupID); err == nil && group != nil {
+			groupLabel = group.Name
+		}
 	}
 	quota := req.QuotaBytes
 	if quota <= 0 {
@@ -651,11 +689,11 @@ func (h *AdminHandler) ResendInvite(w http.ResponseWriter, r *http.Request) {
 	}
 	subject := email.T("FreeDrive Invite Link (Resent)")
 	body := fmt.Sprintf(
-		email.T("Hello %s,\n\nYour FreeDrive invite link has been resent.\n\nInvite link:\n%s\n\nSign in email (required): %s\nRole: %s\nQuota: %.1f GB\n"),
+		email.T("Hello %s,\n\nYour FreeDrive invite link has been resent.\n\nInvite link:\n%s\n\nEmail (required): %s\nUser group: %s\nQuota: %.1f GB\n"),
 		chooseDisplayName("", recipient),
 		inviteURL,
 		recipientEmail,
-		email.Role(role),
+		groupLabel,
 		float64(quota)/(1024*1024*1024),
 	)
 	if strings.TrimSpace(req.Message) != "" {

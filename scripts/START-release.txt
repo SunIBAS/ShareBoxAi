@@ -1,0 +1,32 @@
+FreeDrive —— 单文件服务（release 包）
+
+1) 启动
+   双击本目录下的 freedrive.exe。窗口里会打印：
+     Server: http://localhost:18086
+     Data:   .\data
+   本包已经带了一份 freedrive.json（端口 18086、语言 zh-CN、暂时没有挂载目录），
+   首次启动还会自动生成 data\。不需要预置任何其它文件。
+
+2) 首次建号
+   浏览器打开  http://localhost:18086/setup
+   第一个账号就是管理员。之后在管理后台 → 共享目录 里挂载宿主文件夹。
+
+3) 常用地址
+   http://localhost:18086/            登录后的网盘
+   http://localhost:18086/public      未登录访客页（公共共享目录）
+   http://localhost:18086/api/v1/health   存活检查
+
+4) 端口
+   端口写在 freedrive.json 的 "port" 里（本包默认 18086），改完重启即可；
+   配置文件里的端口优先于环境变量 FREEDRIVE_PORT。
+
+5) 本目录结构
+   freedrive.exe     服务本体。前端（html / css / js / 语言包）已内嵌在这一个文件里，
+                     所以整包只需要它就能跑，拷到别的机器同样可用。
+   freedrive.json    运行时配置：端口、语言、挂载目录列表（共享目录）。
+   data\             数据库、加密 blobs、密钥文件。首次启动生成；备份/迁移就拷这个目录。
+   START.txt         本说明。
+
+6) 停服与迁移
+   停服务：打开的窗口里按 Ctrl+C，或直接关窗口。
+   迁移：把 freedrive.exe、freedrive.json、data\ 三个一起拷走即可，账号与文件都跟着走。

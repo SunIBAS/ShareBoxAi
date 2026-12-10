@@ -6,8 +6,10 @@ import (
 	"strings"
 
 	"github.com/abdullaabdullazade/freedrive/internal/domain"
+	"github.com/abdullaabdullazade/freedrive/internal/publicshare"
 	"github.com/abdullaabdullazade/freedrive/internal/repository"
 	"github.com/abdullaabdullazade/freedrive/internal/service"
+	"github.com/go-chi/chi/v5"
 )
 
 type contextKey string
@@ -15,10 +17,11 @@ type contextKey string
 const (
 	UserIDKey       contextKey = "user_id"
 	UserRoleKey     contextKey = "user_role"
-	CapabilitiesKey  contextKey = "user_permissions"
-	UserEmailKey contextKey = "user_email"
-	UsernameKey  contextKey = "username"
-	SessionIDKey contextKey = "session_id"
+	CapabilitiesKey contextKey = "user_permissions"
+	UserEmailKey    contextKey = "user_email"
+	GroupIDKey      contextKey = "user_group_id"
+	UsernameKey     contextKey = "username"
+	SessionIDKey    contextKey = "session_id"
 )
 
 // Auth returns middleware that validates JWT tokens and active sessions. The
@@ -65,6 +68,7 @@ func Auth(authService *service.AuthService, groups repository.GroupRepository) f
 			ctx = context.WithValue(ctx, UserRoleKey, user.Role)
 			ctx = context.WithValue(ctx, CapabilitiesKey, permissions)
 			ctx = context.WithValue(ctx, UserEmailKey, user.Email)
+			ctx = context.WithValue(ctx, GroupIDKey, user.GroupID)
 			ctx = context.WithValue(ctx, UsernameKey, user.Username)
 			ctx = context.WithValue(ctx, SessionIDKey, claims.SessionID)
 
@@ -93,6 +97,14 @@ func GetUserID(ctx context.Context) string {
 	return ""
 }
 
+// GetGroupID extracts the account's primary group ID from the request context.
+func GetGroupID(ctx context.Context) string {
+	if v, ok := ctx.Value(GroupIDKey).(string); ok {
+		return v
+	}
+	return ""
+}
+
 // GetUserRole extracts the user role from the request context.
 func GetUserRole(ctx context.Context) domain.Role {
 	if v, ok := ctx.Value(UserRoleKey).(domain.Role); ok {
@@ -114,7 +126,57 @@ func HasCapability(ctx context.Context, perm domain.Capability) bool {
 	return domain.HasCapability(GetCapabilities(ctx), perm)
 }
 
-// RequirePermission rejects requests whose account lacks perm.
+// denyMountWrite answers a mount-scoped request the account may not perform.
+func denyMountWrite(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusForbidden)
+	w.Write([]byte(`{"error":"permission denied: ` + string(domain.CapMountWrite) + `"}`))
+}
+
+// RequireMountCreate lets uploads and folder creation through when the mount's
+// own upload setting admits the account. The per-directory choice is
+// authoritative: administrators always pass, everyone else is decided by the
+// directory (visibility first, then the upload level, where a delete grantee
+// always uploads too).
+func RequireMountCreate(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mountID := chi.URLParam(r, "id")
+		if mount, ok := publicshare.MountByID(mountID); ok {
+			userID := GetUserID(r.Context())
+			isAdmin := GetUserRole(r.Context()) == domain.RoleAdmin
+			if mount.CanCreate(isAdmin, userID == "", userID, GetGroupID(r.Context())) {
+				next.ServeHTTP(w, r)
+				return
+			}
+		}
+		denyMountWrite(w)
+	})
+}
+
+// RequireMountDelete lets deletes through when the mount's own delete setting
+// admits the account. A create-only grantee is rejected, so a group may upload
+// without being allowed to remove files.
+func RequireMountDelete(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mountID := chi.URLParam(r, "id")
+		if mount, ok := publicshare.MountByID(mountID); ok {
+			userID := GetUserID(r.Context())
+			isAdmin := GetUserRole(r.Context()) == domain.RoleAdmin
+			if mount.CanWrite(isAdmin, userID == "", userID, GetGroupID(r.Context())) {
+				next.ServeHTTP(w, r)
+				return
+			}
+		}
+		denyMountWrite(w)
+	})
+}
+
+// RequireMountWrite is kept for callers that mean a full write grant.
+func RequireMountWrite(next http.Handler) http.Handler {
+	return RequireMountDelete(next)
+}
+
+// RequireCapability rejects requests whose account lacks perm.
 func RequireCapability(perm domain.Capability) func(next http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

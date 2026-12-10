@@ -21,6 +21,10 @@ const FileManager = (() => {
     let sortBy = 'modified';
     let sortDir = 'desc';
     let searchDebounce = null;
+    // The text of the last drive-wide text search, so the filter chip bar above
+    // the results can rerun that same search instead of jumping to the advanced
+    // path (which only reads one page and caps at 100 hits).
+    let lastSearchQuery = '';
     let usersCache = [];
     let sharedItemIds = new Set();
     let shareDraft = [];
@@ -34,6 +38,14 @@ const FileManager = (() => {
     let homeSuggestedFolders = [];
     let homeSuggestedFiles = [];
     let homeSuggestedVisible = 0;
+    // Shared host directories (mounts). They live outside the encrypted drive,
+    // so items carry mount_id/mount_path instead of a file/folder id.
+    let currentMount = null;
+    let mountPath = '';
+    let driveMounts = null;
+    // True when the open shared directory was entered from the public page, so
+    // urls and breadcrumbs stay inside that page.
+    let mountFromPublicPage = false;
     const HOME_SUGGESTED_INITIAL = 6;
     const HOME_SUGGESTED_STEP = 6;
     let searchGlobalCloseBound = false;
@@ -65,6 +77,7 @@ const FileManager = (() => {
         bindDetailsControls();
         bindShareControls();
         bindContextMenu();
+        bindBlankContextMenu();
         bindActivityControls();
 
         setView(currentView);
@@ -207,10 +220,14 @@ const FileManager = (() => {
             if (!e.target.closest('#context-menu')) {
                 document.getElementById('context-menu')?.classList.add('hidden');
             }
+            if (!e.target.closest('#blank-menu')) {
+                hideBlankMenu();
+            }
         });
 
         document.getElementById('content-area')?.addEventListener('scroll', (e) => {
             document.getElementById('context-menu')?.classList.add('hidden');
+            hideBlankMenu();
             const el = e.target;
             if (!el || folderFilesLoadingMore || !folderFilesHasMore) return;
             if (currentPage !== 'files' && currentPage !== 'computers') return;
@@ -236,6 +253,10 @@ const FileManager = (() => {
 
         document.getElementById('details-name')?.addEventListener('change', async (e) => {
             if (!selectedPrimary) return;
+            if (selectedPrimary.data?.is_mount || selectedPrimary.data?.is_mount_entry) {
+                e.target.value = selectedPrimary.data.name;
+                return;
+            }
             const newName = e.target.value.trim();
             if (!newName || newName === selectedPrimary.data.name) return;
             try {
@@ -273,6 +294,72 @@ const FileManager = (() => {
                 document.getElementById('context-menu')?.classList.add('hidden');
                 if (!contextTarget) return;
                 await handleContextAction(el.dataset.action, contextTarget);
+            });
+        });
+    }
+
+    // Right-clicking an empty part of the file grid opens a small menu with the
+    // same three things the "New" button offers, because most people expect a
+    // blank-area context menu and never look for a top-left button.
+    function hideBlankMenu() {
+        document.getElementById('blank-menu')?.classList.add('hidden');
+    }
+
+    // Upload and folder creation only make sense where new items can land:
+    // My Drive, a writable shared directory, or one computer's folder.
+    function blankMenuAllowed(action) {
+        if (action !== 'new_folder' && action !== 'upload_file' && action !== 'upload_folder') return false;
+        if (currentPage === 'files') return canAcceptUploads();
+        if (currentPage === 'mount') return mountCreateAllowed();
+        if (currentPage === 'computers') return Boolean(currentFolderId) && canAcceptUploads();
+        return false;
+    }
+
+    function showBlankMenu(x, y) {
+        const menu = document.getElementById('blank-menu');
+        if (!menu) return;
+        menu.querySelectorAll('.context-item[data-action]').forEach((item) => {
+            const show = blankMenuAllowed(item.dataset.action);
+            item.classList.toggle('hidden', !show);
+            item.style.display = show ? '' : 'none';
+        });
+        const visible = Array.from(menu.children).filter((el) =>
+            el.classList.contains('context-item') && el.style.display !== 'none' && !el.hasAttribute('hidden'));
+        if (!visible.length) return;
+        menu.querySelectorAll('.context-divider').forEach((divider) => {
+            divider.style.display = '';
+        });
+        menu.style.left = `${Math.min(x, window.innerWidth - 250)}px`;
+        menu.style.top = `${Math.min(y, window.innerHeight - 220)}px`;
+        menu.classList.remove('hidden');
+    }
+
+    function bindBlankContextMenu() {
+        const menu = document.getElementById('blank-menu');
+        if (!menu) return;
+
+        const openOnBlank = (e) => {
+            if (e.target.closest('.file-row, .file-card')) return;
+            e.preventDefault();
+            document.getElementById('context-menu')?.classList.add('hidden');
+            clearSelection();
+            showBlankMenu(e.clientX, e.clientY);
+        };
+
+        document.getElementById('file-grid')?.addEventListener('contextmenu', openOnBlank);
+        document.getElementById('empty-state')?.addEventListener('contextmenu', openOnBlank);
+
+        menu.querySelectorAll('.context-item[data-action]').forEach((el) => {
+            el.addEventListener('click', () => {
+                hideBlankMenu();
+                const action = el.dataset.action;
+                if (action === 'new_folder') {
+                    createFolder();
+                } else if (action === 'upload_file') {
+                    document.getElementById('file-input')?.click();
+                } else if (action === 'upload_folder') {
+                    document.getElementById('folder-input')?.click();
+                }
             });
         });
     }
@@ -393,9 +480,32 @@ const FileManager = (() => {
         return `<span class="file-shared-badge" title="${I18n.t("Shared")}" style="display:inline-flex;align-items:center;margin-left:4px;color:#5f6368;vertical-align:middle;">${SHARED_BADGE_SVG}</span>`;
     }
 
+    // Public shared directories show up in My Drive next to this account's own
+    // folders; a green chip marks them so the two are not confused.
+    function isPublicMountItem(item) {
+        return Boolean(item && item.is_mount && item.mount_public);
+    }
+
+    // The compact form is a green share glyph: folder chips are only 200px
+    // wide, and a text chip would leave no room for the folder name.
+    function renderPublicMountBadge(compact = false) {
+        if (compact) {
+            return `<span class="mount-shared-badge is-icon" title="${esc(I18n.t("公共共享目录"))}">${SHARED_BADGE_SVG}</span>`;
+        }
+        return `<span class="mount-shared-badge" title="${esc(I18n.t("公共共享目录"))}">${esc(I18n.t("共享"))}</span>`;
+    }
+
     function renderOwnerCell(item, options = {}) {
         const me = getCurrentUser();
         const isSharedWith = currentPage === 'shared-with';
+
+        if (item?.is_mount || item?.is_mount_entry) {
+            // A drive glyph reads better than a letter for shared directories,
+            // especially when the label is translated to multi-character scripts.
+            const driveIcon = '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"/></svg>';
+            const state = item.is_mount ? mountStateLabel(item) : '';
+            return `<span class="owner-avatar" style="background-color:hsl(210,55%,52%)">${driveIcon}</span><span class="owner-name">${esc(I18n.t("Shared drive"))}</span>${state ? `<span class="mount-state-badge">${esc(state)}</span>` : ''}`;
+        }
 
         let displayName;
         let isMe = false;
@@ -536,6 +646,85 @@ const FileManager = (() => {
         return 'document';
     }
 
+    // ── Which viewer opens a file ──
+    // Types decide by default; the settings page can override the scheme for
+    // some extensions in this browser (stored under VIEWER_RULES_KEY).
+    const VIEWER_RULES_KEY = 'fd_viewer_rules';
+    const VIEWER_SCHEMES = ['markdown', 'code', 'text', 'rich', 'json', 'image', 'pdf', 'video', 'audio', 'sheet', 'office', 'archive', 'download'];
+    const MARKDOWN_EXTS = new Set(['md', 'markdown', 'mdown', 'mkd', 'mdx']);
+    // Word and PowerPoint documents render through the bundled Flyfish viewer.
+    const OFFICE_EXTS = new Set(['doc', 'docx', 'odt', 'rtf', 'ppt', 'pptx', 'odp']);
+    // ZIP archives get a collapsible, lazily-loaded browser of their contents.
+    const ZIP_EXTS = new Set(['zip']);
+    const PREVIEW_IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'avif', 'ico', 'tif', 'tiff']);
+    const PREVIEW_VIDEO_EXTS = new Set(['mp4', 'webm', 'mov', 'm4v', 'ogv', 'mkv']);
+    const PREVIEW_AUDIO_EXTS = new Set(['mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg', 'oga', 'opus']);
+    const CODE_EXTS = new Set([
+        'js', 'mjs', 'cjs', 'jsx', 'ts', 'tsx', 'css', 'scss', 'less',
+        'py', 'pyw', 'c', 'h', 'cpp', 'cc', 'cxx', 'hpp', 'cs', 'java',
+        'go', 'rs', 'rb', 'php', 'swift', 'kt', 'kts', 'sh', 'bash', 'zsh', 'ps1',
+        'sql', 'yml', 'yaml', 'toml', 'ini', 'cfg', 'conf', 'jsonc', 'xml',
+        'vue', 'svelte', 'dart', 'scala', 'gradle', 'groovy', 'lua', 'pl', 'r', 'bat', 'cmd',
+    ]);
+    const PREVIEW_TEXT_EXTS = new Set(['txt', 'log', 'csv', 'tsv', 'json', 'jsonc', 'md', 'markdown', ...CODE_EXTS]);
+
+    function normalizeRuleExts(value) {
+        const list = Array.isArray(value) ? value : String(value || '').split(',');
+        return [...new Set(list.map((ext) => String(ext).trim().replace(/^\./, '').toLowerCase()).filter(Boolean))];
+    }
+
+    function loadViewerRules() {
+        try {
+            const raw = JSON.parse(localStorage.getItem(VIEWER_RULES_KEY) || '[]');
+            if (!Array.isArray(raw)) return [];
+            return raw
+                .map((rule) => ({
+                    exts: normalizeRuleExts(rule?.exts).join(','),
+                    scheme: VIEWER_SCHEMES.includes(rule?.scheme) ? rule.scheme : '',
+                }))
+                .filter((rule) => rule.exts && rule.scheme);
+        } catch {
+            return [];
+        }
+    }
+
+    function saveViewerRules(rules) {
+        const clean = [];
+        (Array.isArray(rules) ? rules : []).forEach((rule) => {
+            const exts = normalizeRuleExts(rule?.exts);
+            if (!exts.length || !VIEWER_SCHEMES.includes(rule?.scheme)) return;
+            clean.push({ exts: exts.join(','), scheme: rule.scheme });
+        });
+        localStorage.setItem(VIEWER_RULES_KEY, JSON.stringify(clean));
+        return clean;
+    }
+
+    function viewerRuleFor(ext) {
+        const wanted = String(ext || '').toLowerCase();
+        if (!wanted) return '';
+        const rule = loadViewerRules().find((item) => normalizeRuleExts(item.exts).includes(wanted));
+        return rule ? rule.scheme : '';
+    }
+
+    function viewerSchemeFor(file) {
+        const name = String(file?.name || '');
+        const ext = getFileExtension(name);
+        const mime = file?.mime_type || '';
+        const override = viewerRuleFor(ext);
+        if (override) return override;
+        if (['dockerfile', 'makefile', 'procfile'].includes(name.toLowerCase())) return 'code';
+        if (MARKDOWN_EXTS.has(ext) || mime === 'text/markdown') return 'markdown';
+        if (OFFICE_EXTS.has(ext)) return 'office';
+        if (ZIP_EXTS.has(ext)) return 'archive';
+        if (ext === 'html' || ext === 'htm') return 'rich';
+        if (isJsonMimeOrName(mime, name)) return 'json';
+        if (CODE_EXTS.has(ext)) return 'code';
+        if (['txt', 'text', 'log'].includes(ext)) return 'text';
+        const group = getMimeGroup(mime, file?.type || 'file', name);
+        if (['image', 'pdf', 'video', 'audio', 'sheet'].includes(group)) return group;
+        return 'download';
+    }
+
     // Classifier for the Storage breakdown: maps a file to one of the four
     // fixed buckets using both mime type and extension. Unknown types (audio,
     // archives, binaries, fonts, ...) fall into 'Other' rather than Documents.
@@ -629,6 +818,9 @@ const FileManager = (() => {
     }
 
     function showFilesView() {
+        document.getElementById('fd-page-view')?.classList.add('hidden');
+        document.getElementById('app')?.classList.remove('fd-page-open');
+        document.getElementById('page-header')?.classList.remove('hidden');
         document.getElementById('app')?.classList.remove('home-active');
         document.getElementById('home-page')?.classList.add('hidden');
         document.getElementById('activity-page')?.classList.add('hidden');
@@ -643,6 +835,9 @@ const FileManager = (() => {
     }
 
     function showActivityView() {
+        document.getElementById('fd-page-view')?.classList.add('hidden');
+        document.getElementById('app')?.classList.remove('fd-page-open');
+        document.getElementById('page-header')?.classList.remove('hidden');
         document.getElementById('app')?.classList.remove('home-active');
         document.getElementById('home-page')?.classList.add('hidden');
         document.getElementById('activity-page')?.classList.remove('hidden');
@@ -658,6 +853,9 @@ const FileManager = (() => {
     }
 
     function showStorageView() {
+        document.getElementById('fd-page-view')?.classList.add('hidden');
+        document.getElementById('app')?.classList.remove('fd-page-open');
+        document.getElementById('page-header')?.classList.add('hidden');
         document.getElementById('app')?.classList.remove('home-active');
         document.getElementById('home-page')?.classList.add('hidden');
         document.getElementById('storage-page')?.classList.remove('hidden');
@@ -673,6 +871,9 @@ const FileManager = (() => {
     }
 
     function showHomeView() {
+        document.getElementById('fd-page-view')?.classList.add('hidden');
+        document.getElementById('app')?.classList.remove('fd-page-open');
+        document.getElementById('page-header')?.classList.remove('hidden');
         document.getElementById('app')?.classList.add('home-active');
         document.getElementById('home-page')?.classList.remove('hidden');
         document.getElementById('activity-page')?.classList.add('hidden');
@@ -753,11 +954,237 @@ const FileManager = (() => {
     }
 
     function folderNavPath(folderId) {
+        // Shared-directory entries encode "mount:<mountId>:<path>" so a single
+        // id can carry both the mount and the folder path.
+        if (typeof folderId === 'string' && folderId.startsWith('mount:')) {
+            const rest = folderId.slice('mount:'.length);
+            const sep = rest.indexOf(':');
+            if (sep >= 0) return mountFolderPath(rest.slice(0, sep), rest.slice(sep + 1));
+        }
         if (currentPage === 'computers') return `/computers/${folderId}`;
         return `/files/${folderId}`;
     }
 
+    function isMountView() {
+        return currentPage === 'mount';
+    }
+
+    function mountFolderPath(mountId, path) {
+        // Entering a directory from the public page keeps that page's nav entry
+        // and breadcrumb root, so both entry points share one file browser.
+        const route = pageOfMountBrowser() === 'public-shares' ? '/shared-dirs' : '/mounts';
+        const base = `${route}/${encodeURIComponent(mountId)}`;
+        return path ? `${base}?path=${encodeURIComponent(path)}` : base;
+    }
+
+    function pageOfMountBrowser() {
+        return mountFromPublicPage ? 'public-shares' : 'mount';
+    }
+
+    function pagePathOfMountBrowser(path) {
+        const route = pageOfMountBrowser() === 'public-shares' ? '/shared-dirs' : '/mounts';
+        return path ? `${route}?path=${encodeURIComponent(path)}` : route;
+    }
+
+    // Items living inside a shared directory are addressed by mount id + path,
+    // so they never collide with drive file/folder ids.
+    function itemNavPath(item) {
+        if (item?.is_mount) return mountFolderPath(item.mount_id, '');
+        if (item?.mount_id) return mountFolderPath(item.mount_id, item.mount_path || '');
+        return folderNavPath(item?.id);
+    }
+
+    function mountChildPath(parent, name) {
+        return parent ? `${parent}/${name}` : name;
+    }
+
+    // A search hit points at a file that can sit several levels down, so the
+    // folder that holds it is derived from the hit itself: a folder hit opens
+    // that folder, a file hit opens its parent directory.
+    function folderPathOfSearchItem(item) {
+        if (!item) return '/files';
+        if (item.is_mount || item.is_mount_entry) {
+            const mountPath = String(item.mount_path || '');
+            if (item.mime_type === 'folder') return mountFolderPath(item.mount_id, mountPath);
+            const segments = mountPath.split('/').filter(Boolean);
+            segments.pop();
+            return mountFolderPath(item.mount_id, segments.join('/'));
+        }
+        if (item.mime_type === 'folder') return folderNavPath(item.id);
+        return item.folder_id ? folderNavPath(item.folder_id) : '/files';
+    }
+
+    // The folder path of a hit plus the "here it is" marker. The marker travels
+    // in the URL (?hl=<item id>) instead of living in a module variable, so a
+    // link pasted into a chat reveals the same row for whoever opens it.
+    function highligtQueryFor(item) {
+        if (!item?.id) return '';
+        // A folder hit opens that very folder, so nothing inside it can stand
+        // for the hit itself; only a jump to the parent has a row to call out.
+        if (item.mime_type === 'folder') return '';
+        return `hl=${encodeURIComponent(item.id)}`;
+    }
+
+    function revealingFolderPath(item) {
+        const path = folderPathOfSearchItem(item);
+        const query = highligtQueryFor(item);
+        if (!query) return path;
+        return `${path}${path.includes('?') ? '&' : '?'}${query}`;
+    }
+
+    // Reveals where a search hit lives instead of opening the hit. Both the
+    // live dropdown and the results page use this, so a search result always
+    // answars "where is it?" before "what is it?".
+    function openSearchItemFolder(item) {
+        hideSearchDropdown();
+        // A keystroke debounce still pending would re-open the dropdown on top
+        // of the folder this click is about to land in.
+        clearTimeout(searchDebounce);
+        searchDebounce = null;
+        App.navigate(revealingFolderPath(item));
+    }
+
+    // The id a link asked this listing to reveal, or '' when there is none.
+    function highlightedItemId() {
+        const marked = new URLSearchParams(window.location.search || '').get('hl') || '';
+        return marked ? decodeURIComponent(marked) : '';
+    }
+
+    // Only the first listing that arrives under a given link flashes, so paging
+    // more rows in or re-applying a chip does not repeat the same answar.
+    let revaledHighligtKey = '';
+
+    // Every listing page ends in renderItems, so the marker is honoured there:
+    // the row the link named is scrolld into view and flashd, which is the
+    // whole answer to "why did this folder just open?".
+    function revealHighligtedItem() {
+        const search = window.location.search || '';
+        const id = highlightedItemId();
+        if (!id) return;
+        const key = `${window.location.pathname}${search}`;
+        // Rows and cards are matched by id rather than by a CSS attribute
+        // selector, because a filen名的 quotes would break the selector. Only
+        // the listing is searched: the sidebar names folders too, and a stray
+        // match there would mark nothing the user can see.
+        const row = Array.from(document.querySelectorAll('#file-grid [data-id], #file-grid [data-item-id]')).find((el) =>
+            el.dataset.id === id || el.dataset.itemId === id);
+        if (!row) return;
+        // Every re-render builds new row nodes, so the marker is put back on
+        // the fresh node and the pulse replays; only the scroll happens once
+        // per link, so paging more rows in does not yank the view back up.
+        if (!row.classList.contains('is-jump-target')) row.classList.add('is-jump-target');
+        if (key === revaledHighligtKey) return;
+        revaledHighligtKey = key;
+        if (row.scrollIntoView) row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function joinMountPath(parent, name) {
+        const base = String(parent || '').replace(/\/+$/, '');
+        return base ? `${base}/${name}` : name;
+    }
+
+    function mimeOfName(name) {
+        const ext = getFileExtension(name);
+        const map = {
+            png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
+            webp: 'image/webp', bmp: 'image/bmp', svg: 'image/svg+xml', ico: 'image/x-icon',
+            mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mkv: 'video/x-matroska',
+            mp3: 'audio/mpeg', wav: 'audio/wav', flac: 'audio/flac', m4a: 'audio/mp4', ogg: 'audio/ogg',
+            pdf: 'application/pdf',
+            txt: 'text/plain', md: 'text/markdown', markdown: 'text/markdown', log: 'text/plain',
+            json: 'application/json', jsonc: 'application/json', xml: 'text/xml',
+            html: 'text/html', htm: 'text/html', css: 'text/css', js: 'text/javascript',
+            ts: 'text/typescript', jsx: 'text/javascript', tsx: 'text/typescript',
+            csv: 'text/csv', tsv: 'text/tab-separated-values',
+            yml: 'text/yaml', yaml: 'text/yaml', toml: 'text/plain', ini: 'text/plain',
+            go: 'text/plain', py: 'text/plain', sh: 'text/plain',
+            zip: 'application/zip', gz: 'application/gzip', tar: 'application/x-tar',
+        };
+        return map[ext] || 'application/octet-stream';
+    }
+
+    function mountEntryItems(entries, mountId, parentPath) {
+        const folders = [];
+        const files = [];
+        (entries || []).forEach((entry) => {
+            const fullPath = mountChildPath(parentPath, entry.name);
+            const item = {
+                id: `mount:${mountId}:${fullPath}`,
+                name: entry.name,
+                mount_id: mountId,
+                mount_path: fullPath,
+                is_mount_entry: true,
+                size: entry.size || 0,
+                updated_at: entry.modified || null,
+                created_at: entry.modified || null,
+                mime_type: entry.is_dir ? 'folder' : mimeOfName(entry.name),
+                can_write: Boolean(currentMount?.can_write),
+                can_create: mountCreateAllowed(),
+            };
+            if (entry.is_dir) {
+                folders.push(item);
+            } else {
+                files.push(item);
+            }
+        });
+        return { folders, files };
+    }
+
+    // A search hit inside a shared directory is shaped like a mount listing
+    // item, so opening, previewing and downloading reuse the mount endpoints.
+    function mountSearchEntry(result) {
+        const rel = String(result.path || '').replace(/^\/+/, '');
+        return {
+            id: `mount:${result.mount_id}:${rel}`,
+            name: result.name,
+            mount_id: result.mount_id,
+            mount_path: rel,
+            mount_name: result.mount_name || I18n.t("Shared drive"),
+            is_mount_entry: true,
+            size: result.size || 0,
+            updated_at: result.modified || null,
+            created_at: result.modified || null,
+            mime_type: result.is_dir ? 'folder' : (result.mime_type || mimeOfName(result.name)),
+            folder_id: null,
+        };
+    }
+
+    function splitMountSearchResults(results) {
+        const items = (results || []).map(mountSearchEntry);
+        return {
+            items,
+            folders: items.filter((item) => item.mime_type === 'folder'),
+            files: items.filter((item) => item.mime_type !== 'folder'),
+        };
+    }
+
+    // Shared-directory hits carry a filesystem mtime, so the advanced search's
+    // modified range is applied on the client instead of the drive query.
+    function filterMountsByModified(items, params) {
+        const label = params.modified;
+        if (!label) return items;
+        const now = Date.now();
+        const day = 24 * 60 * 60 * 1000;
+        const from = params.modified_from ? new Date(`${params.modified_from}T00:00:00`).getTime() : 0;
+        const to = params.modified_to ? new Date(`${params.modified_to}T23:59:59.999`).getTime() : Infinity;
+        return items.filter((item) => {
+            const at = new Date(item.updated_at || 0).getTime();
+            if (!at) return false;
+            const diff = now - at;
+            switch (label) {
+                case 'Today': return diff < day;
+                case 'Yesterday': return diff >= day && diff < 2 * day;
+                case 'Last 7 days': return diff <= 7 * day;
+                case 'Last 30 days': return diff <= 30 * day;
+                case 'Last 90 days': return diff <= 90 * day;
+                case 'Custom': return at >= from && at <= to;
+                default: return true;
+            }
+        });
+    }
+
     function canAcceptUploads() {
+        if (isMountView()) return mountCreateAllowed();
         return !(currentPage === 'computers' && !currentFolderId);
     }
 
@@ -876,6 +1303,9 @@ const FileManager = (() => {
 
     async function loadFolder(folderId) {
         currentPage = 'files';
+        // Each arrival is a fresh jump, so the row named by a new link scrolls
+        // into view even when it names the same item as the previous one.
+        revaledHighligtKey = '';
         currentFolderId = folderId || null;
         currentComputerContext = null;
         clearSelection();
@@ -901,9 +1331,27 @@ const FileManager = (() => {
             folderFilesHasMore = Boolean(folderFilesPageToken);
             filteredFolders = [...allFolders];
             filteredFiles = [...allFiles];
+            // Shared directories this account may see appear alongside My Drive
+            // folders at the root (read-only ones included, without write controls).
+            if (!folderId) {
+                try {
+                    const mountFolders = await loadDriveMountFolders();
+                    const visible = mountFolders.filter((m) => mountQualifiesForDrive(m));
+                    if (visible.length) {
+                        allFolders = [...visible, ...allFolders];
+                        filteredFolders = [...allFolders];
+                    }
+                } catch {
+                    // A missing mounts endpoint must not break My Drive.
+                }
+            }
             await refreshSharedByMeCache();
-            renderItems(filteredFolders, filteredFiles);
+            // The filters live in the chip bar and survive a route change, so a
+            // filter left over from the search results could hide the very row
+            // a "show me where it lives" link names. Clear them before the
+            // listing is built, not after it.
             HOME_CHIP_DEFS.forEach((d) => setFilterSelect(d.select, '', d.anyLabel));
+            renderItems(filteredFolders, filteredFiles);
             renderSearchChipBar();
             await updateBreadcrumb(folderId || null);
             await updateStorageInfo();
@@ -985,7 +1433,6 @@ const FileManager = (() => {
             }
             await updateStorageInfo();
             syncTrashActionLabels();
-            syncToolbarSlot();
         } catch (err) {
             Components.toast(I18n.t("Failed to load computers: {0}", { 0: I18n.error(err.message) }), 'error');
             renderComputersEmptyState();
@@ -1024,7 +1471,6 @@ const FileManager = (() => {
             }
             await updateStorageInfo();
             syncTrashActionLabels();
-            syncToolbarSlot();
         } catch (err) {
             Components.toast(I18n.t("Failed to load computer folder: {0}", { 0: I18n.error(err.message) }), 'error');
             await loadComputers();
@@ -1465,7 +1911,9 @@ const FileManager = (() => {
         await ensureFolderNames(
             items.map((f) => f.folder_id),
             (id, name) => {
-                listContainer.querySelectorAll(`.home-location-cell[data-folder="${id}"] .home-location-text`).forEach((el) => {
+                // Both the Home suggested rows and the search result rows carry
+                // a location chip, so one selector covres the two of them.
+                listContainer.querySelectorAll(`[data-folder="${id}"] .home-location-text`).forEach((el) => {
                     el.textContent = name;
                 });
             }
@@ -1522,13 +1970,21 @@ const FileManager = (() => {
         dropdown.classList.remove('hidden');
 
         let list = [];
-        try {
-            const data = await API.files.list({ search: q, page_size: '20' });
-            list = data.files || [];
-        } catch { list = []; }
+        let mountItems = [];
+        const [driveResult, mountResult] = await Promise.allSettled([
+            API.files.list({ search: q, page_size: '20' }),
+            API.mounts.search(q, '', 8),
+        ]);
+        if (driveResult.status === 'fulfilled') {
+            list = driveResult.value.files || [];
+        }
+        if (mountResult.status === 'fulfilled') {
+            mountItems = splitMountSearchResults(mountResult.value.results).items;
+        }
 
         list = applyHomeInlineFilters(list);
-        const top = list.slice(0, 5);
+        // Drive hits come first, then matches inside shared directories.
+        const top = [...list.slice(0, 5), ...applyHomeInlineFilters(mountItems).slice(0, 3)];
         const qLower = q.toLowerCase();
 
         const chipsHtml = homeChipHtml(HOME_CHIP_DEFS.filter((d) => d.key !== 'location'));
@@ -1540,13 +1996,14 @@ const FileManager = (() => {
         } else {
             rowsHtml = top.map((f) => {
                 const type = (f.mime_type === 'folder') ? 'folder' : 'file';
-                const loc = resolveHomeLocationName(f.folder_id);
+                const isMountEntry = Boolean(f.is_mount_entry);
+                const loc = isMountEntry ? f.mount_name : resolveHomeLocationName(f.folder_id);
                 return `
                     <button type="button" class="gd-sr-row" data-id="${esc(f.id)}" data-type="${type}" data-folder="${esc(f.folder_id || '')}">
                         <span class="gd-sr-icon">${getIcon(type, f.mime_type, f.name)}</span>
                         <span class="gd-sr-main">
                             <span class="gd-sr-name">${highlightMatch(f.name, qLower)}</span>
-                            <span class="gd-sr-owner">${esc(itemOwner(f))}</span>
+                            <span class="gd-sr-owner">${esc(isMountEntry ? f.mount_name : itemOwner(f))}</span>
                         </span>
                         <span class="gd-sr-date">${esc(Components.formatDate(f.updated_at || f.created_at))}</span>
                         <span class="gd-sr-loc">${folderIcon}<span class="gd-sr-loc-text">${esc(loc || I18n.t("My Drive"))}</span></span>
@@ -1558,7 +2015,7 @@ const FileManager = (() => {
             <div class="gd-sr-chips">${chipsHtml}</div>
             <div class="gd-sr-list">${rowsHtml}</div>
             <div class="gd-sr-footer">
-                <a href="#" class="gd-sr-advanced">${I18n.t("Advanced search")}</a>
+                <span class="gd-sr-hint">${I18n.t("Click a result to open its folder")}</span>
                 <a href="#" class="gd-sr-all">${I18n.t("{2} All results", { 2: '\u2190' })}</a>
             </div>
         `;
@@ -1574,24 +2031,40 @@ const FileManager = (() => {
         dropdown.querySelectorAll('.gd-sr-row').forEach((row) => {
             row.addEventListener('click', () => {
                 const id = row.dataset.id;
-                if (row.dataset.type === 'folder') { App.navigate(`/files/${id}`); hideSearchDropdown(); return; }
                 const f = top.find((x) => x.id === id);
-                if (f) openFile(f);
+                // A dropdown hit is a signpost, not an action: clicking it
+                // takes the user to the folder that holds it instead of
+                // opening the file in a viewr.
+                if (f) {
+                    openSearchItemFolder(f);
+                    return;
+                }
                 hideSearchDropdown();
+                if (row.dataset.type === 'folder') App.navigate(`/files/${id}`);
             });
         });
 
-        dropdown.querySelector('.gd-sr-advanced')?.addEventListener('click', (e) => { e.preventDefault(); openAdvancedSearchPanel(q); });
         dropdown.querySelector('.gd-sr-all')?.addEventListener('click', (e) => { e.preventDefault(); searchAllResults(q); });
 
-        resolveUnknownLocations(top, dropdown);
+        resolveUnknownLocations(top.filter((f) => !f.is_mount_entry), dropdown);
     }
 
     function searchAllResults(query) {
         hideSearchDropdown();
+        // A keystroke debounce that is still pending would fire right after this
+        // and re-open the live dropdown on top of the results the user asked for.
+        clearTimeout(searchDebounce);
+        searchDebounce = null;
+        const q = String(query || '').trim();
+        if (!q) return;
         const topInput = document.getElementById('search-input');
-        if (topInput) topInput.value = query;
-        quickSearch(query);
+        if (topInput) topInput.value = q;
+        // The results get their own route instead of living in a transient page
+        // state, so refreshing the tab or the browser back button keeps them
+        // instead of dropping the user back into a folder listing.
+        App.navigate(`/search?q=${encodeURIComponent(q)}`, {
+            replace: window.location.pathname === '/search',
+        });
     }
 
     function openAdvancedSearchPanel(query) {
@@ -1603,6 +2076,28 @@ const FileManager = (() => {
         document.getElementById('search-filter-panel')?.classList.remove('hidden');
         syncAdvancedSearchDependentFields();
         topInput?.focus();
+    }
+
+    // A chip clicked on a text-search results page narrows the list in memory:
+    // the page already holds every hit from the drive sweep, so refetching would
+    // throw that sweep away and come back with the server's single page.
+    function applyChipToTextSearch() {
+        const type = document.getElementById('filter-type')?.value || '';
+        const keepFolders = !type || type === 'Folders';
+        const folders = applyHomeInlineFilters(keepFolders
+            ? allFolders.filter((f) => f.mime_type === 'folder')
+            : []);
+        const files = applyHomeInlineFilters(allFiles.filter((f) => f.mime_type !== 'folder'));
+        filteredFolders = [...folders];
+        filteredFiles = [...files];
+        renderItems(filteredFolders, filteredFiles);
+    }
+
+    // Reruns the filter for the page in front of the user. Every listing now
+    // holds the items it shows, so a chip narrows that list in memory instead
+    // of sending the user off to a separate advanced-search page.
+    function rerunChipFilter() {
+        applyChipToTextSearch();
     }
 
     // Google Drive-style filter chip bar shown above the search results.
@@ -1623,19 +2118,19 @@ const FileManager = (() => {
                 clearEl.addEventListener('click', (e) => {
                     e.stopPropagation();
                     setFilterSelect(chip.dataset.select, '', chip.dataset.any);
-                    applyAdvancedSearch();
+                    rerunChipFilter();
                 });
             }
             bindChip(chip, (value) => {
                 setFilterSelect(chip.dataset.select, value, chip.dataset.any);
                 syncChipsForSelect(chip.dataset.select, value);
-                applyAdvancedSearch();
+                rerunChipFilter();
             });
         });
 
         bar.querySelector('.gd-chip-clearall')?.addEventListener('click', () => {
             HOME_CHIP_DEFS.forEach((d) => setFilterSelect(d.select, '', d.anyLabel));
-            applyAdvancedSearch();
+            rerunChipFilter();
         });
 
         bar.classList.remove('hidden');
@@ -1826,13 +2321,348 @@ const FileManager = (() => {
         }
     }
 
+    async function loadDriveMountFolders() {
+        try {
+            const data = await API.mounts.list();
+            driveMounts = data.mounts || [];
+        } catch {
+            driveMounts = [];
+        }
+        return driveMounts.map((m) => ({
+            id: `mount:${m.id}:`,
+            name: m.name,
+            is_mount: true,
+            mount_id: m.id,
+            mount_public: Boolean(m.public),
+            mount_visibility: m.visibility,
+            mount_read_only: m.read_only,
+            mount_can_write: m.can_write,
+            can_write: m.can_write,
+            can_create: Boolean(m.can_create),
+            mime_type: 'folder',
+            updated_at: null,
+            created_at: null,
+        }));
+    }
+
+    // Every shared directory the account may see belongs in My Drive: the server
+    // already drops the ones this account cannot reach, so a read-only mount must
+    // show up too — it just opens without upload and delete controls. Filtering by
+    // write access here would hide read-only mounts from everyone but admins, which
+    // contradicts what the share panel promises ("谁能看到" is the base grant).
+    function mountQualifiesForDrive(mount) {
+        return Boolean(mount);
+    }
+
+    // Shared directories live in My Drive at the root, so this route only
+    // exists for old links and redirects to the drive root.
+    async function loadMounts() {
+        App.navigate('/files', { replace: true });
+        await loadFolder(null);
+    }
+
+    function mountStateLabel(mount) {
+        if (mount?.mount_read_only) return I18n.t("只读");
+        if (mount?.mount_can_write) return I18n.t("读写");
+        if (mount?.mount_write_restricted) return I18n.t("指定成员可写");
+        return I18n.t("只读");
+    }
+
+    // The public shared directories page lists every directory this visitor may
+    // open and then hands over to the ordinary drive file browser, so prevews,
+    // downloads and write actions behave exactly like inside My Drive.
+    async function loadPublicShares() {
+        currentPage = 'public-shares';
+        currentFolderId = null;
+        currentMount = null;
+        mountPath = '';
+        mountFromPublicPage = true;
+        currentComputerContext = null;
+        clearSelection();
+        showFilesView();
+        showLoading(true);
+        setBreadcrumbText(I18n.t("公共共享目录"));
+        try {
+            const data = await API.mounts.list();
+            driveMounts = Array.isArray(data.mounts) ? data.mounts : [];
+            allFiles = [];
+            allFolders = driveMounts.map((m) => ({
+                id: `mount:${m.id}:`,
+                name: m.name || m.id,
+                is_mount: true,
+                mount_id: m.id,
+                mount_read_only: m.read_only,
+                mount_can_write: m.can_write,
+                mount_write_restricted: m.write_restricted,
+                mount_public: m.public,
+                mount_visibility: m.visibility,
+                can_write: m.can_write,
+                can_create: Boolean(m.can_create),
+                mime_type: 'folder',
+                updated_at: null,
+                created_at: null,
+            }));
+            filteredFolders = [...allFolders];
+            filteredFiles = [];
+            renderItems(filteredFolders, filteredFiles);
+        } catch (err) {
+            Components.toast(I18n.error(err.message) || I18n.t("Failed to open shared directories"), 'error');
+        } finally {
+            showLoading(false);
+        }
+    }
+
+    async function loadMountDir(mountId, path, fromPublicPage = false) {
+        currentPage = 'mount';
+        revaledHighligtKey = '';
+        mountFromPublicPage = Boolean(fromPublicPage);
+        currentFolderId = null;
+        mountPath = path || '';
+        clearSelection();
+        showFilesView();
+        showLoading(true);
+        syncPageActions();
+
+        try {
+            const data = await API.mounts.listDir(mountId, mountPath);
+            currentMount = data.mount || { id: mountId, name: I18n.t("Shared drive") };
+            mountPath = data.path || '';
+            if (!driveMounts) {
+                try {
+                    const all = await API.mounts.list();
+                    driveMounts = all.mounts || [];
+                } catch {
+                    driveMounts = [];
+                }
+            }
+            const { folders, files } = mountEntryItems(data.entries, mountId, mountPath);
+            allFolders = folders;
+            allFiles = files;
+            filteredFolders = [...folders];
+            filteredFiles = [...files];
+            renderItems(filteredFolders, filteredFiles);
+            updateMountBreadcrumb();
+            syncTrashActionLabels();
+        } catch (err) {
+            allFolders = [];
+            allFiles = [];
+            filteredFolders = [];
+            filteredFiles = [];
+            renderItems([], []);
+            setBreadcrumbText(I18n.t("My Drive"));
+            Components.toast(I18n.error(err.message) || I18n.t("Failed to open shared drive"), 'error');
+        } finally {
+            showLoading(false);
+        }
+    }
+
+    function updateMountBreadcrumb() {
+        if (!currentMount) {
+            setBreadcrumbText(I18n.t("My Drive"));
+            return;
+        }
+        const mountName = currentMount.name || I18n.t("Shared drive");
+        const rootLabel = mountFromPublicPage ? I18n.t("公共共享目录") : I18n.t("My Drive");
+        const rootPath = mountFromPublicPage ? '/shared-dirs' : '/files';
+        let html = `<a href="${rootPath}" class="breadcrumb-item">${esc(rootLabel)}</a>`;
+        const segments = mountPath ? mountPath.split('/').filter(Boolean) : [];
+        // Each crumb links to its own folder so users can jump back up.
+        html += '<span class="breadcrumb-sep">›</span>';
+        if (!segments.length) {
+            html += `<span class="breadcrumb-item">${esc(mountName)}</span>`;
+        } else {
+            html += `<a href="${esc(mountFolderPath(currentMount.id, ''))}" class="breadcrumb-item">${esc(mountName)}</a>`;
+            segments.forEach((segment, idx) => {
+                const target = segments.slice(0, idx + 1).join('/');
+                html += '<span class="breadcrumb-sep">›</span>';
+                if (idx === segments.length - 1) {
+                    html += `<span class="breadcrumb-item">${esc(segment)}</span>`;
+                } else {
+                    html += `<a href="${esc(mountFolderPath(currentMount.id, target))}" class="breadcrumb-item">${esc(segment)}</a>`;
+                }
+            });
+        }
+        setBreadcrumbHtml(html);
+    }
+
+    function mountWriteAllowed() {
+        return Boolean(currentMount?.can_write);
+    }
+
+    // Uploads and folder creation accept a create-only grant; deletes still go
+    // through mountWriteAllowed().
+    function mountCreateAllowed() {
+        if (!currentMount) return false;
+        const flag = currentMount.can_create;
+        if (flag === undefined || flag === null) return Boolean(currentMount.can_write);
+        return Boolean(flag);
+    }
+
+    async function createMountFolder() {
+        if (!currentMount || !mountCreateAllowed()) {
+            Components.toast(I18n.t("这个共享目录不允许你添加内容"), 'info');
+            return;
+        }
+        const name = await Components.prompt(I18n.t("New folder"), '', I18n.t("Folder name"));
+        if (!name || !name.trim()) return;
+        try {
+            await API.mounts.mkdir(currentMount.id, mountPath, name.trim());
+            Components.toast(I18n.t("Folder created"), 'success');
+            refresh();
+        } catch (err) {
+            Components.toast(I18n.error(err.message) || I18n.t("Create failed"), 'error');
+        }
+    }
+
+    async function deleteMountItem(item) {
+        const mountId = item.mount_id || currentMount?.id;
+        if (!mountId) return;
+        if (!mountWriteAllowed()) {
+            Components.toast(I18n.t("This shared drive is read-only"), 'info');
+            return;
+        }
+        const ok = await Components.confirm(
+            I18n.t("Delete forever?"),
+            I18n.t("\"{0}\" will be deleted forever.", { 0: item.name }),
+            I18n.t("Delete forever"),
+        );
+        if (!ok) return;
+        try {
+            await API.mounts.remove(mountId, item.mount_path);
+            Components.toast(I18n.t("Deleted forever"), 'success');
+            clearSelection();
+            refresh();
+        } catch (err) {
+            Components.toast(I18n.error(err.message) || I18n.t("Delete failed"), 'error');
+        }
+    }
+
+    async function mountUploadFiles(files) {
+        if (!currentMount || !mountCreateAllowed()) {
+            Components.toast(I18n.t("这个共享目录不允许你添加内容"), 'info');
+            return;
+        }
+        const list = Array.from(files || []).filter(Boolean);
+        if (!list.length) return;
+        await mountUploadTree(list, currentMount.id, mountPath);
+    }
+
+    // A folder dragged or picked in a shared directory keeps its tree: one mkdir
+    // per folder level, then each file is uploaded into its own sub-path. The
+    // server strips directory parts from the file name, so the path is the only
+    // way to place a file inside a sub-folder of a mount.
+    async function mountUploadTree(files, mountId, basePath) {
+        const dirs = [];
+        const seenDirs = new Set();
+        const jobs = Array.from(files || []).filter(Boolean).map((file) => {
+            const rel = String(file.webkitRelativePath || file.name || '');
+            const parts = rel.split('/').filter((part) => part !== '');
+            const dirParts = parts.slice(0, -1);
+            for (let i = 1; i <= dirParts.length; i += 1) {
+                const sub = dirParts.slice(0, i).join('/');
+                if (!seenDirs.has(sub)) {
+                    seenDirs.add(sub);
+                    dirs.push(sub);
+                }
+            }
+            const dirPath = dirParts.join('/');
+            return { file, path: dirPath ? joinMountPath(basePath, dirPath) : basePath };
+        });
+
+        if (dirs.length) {
+            dirs.sort((a, b) => a.split('/').length - b.split('/').length);
+            for (const dir of dirs) {
+                const parts = dir.split('/');
+                const name = parts[parts.length - 1];
+                const parentRel = parts.slice(0, -1).join('/');
+                const parentPath = parentRel ? joinMountPath(basePath, parentRel) : basePath;
+                try {
+                    await API.mounts.mkdir(mountId, parentPath, name);
+                } catch {
+                    // An existing folder answers with an error; the files below
+                    // still go into its path, so this is not fatal.
+                }
+            }
+        }
+
+        await mountUploadQueue(jobs, mountId, basePath);
+    }
+
+    async function mountUploadQueue(jobs, mountId, path) {
+        const files = Array.from(jobs || []).filter(Boolean);
+        const panel = document.getElementById('upload-progress');
+        const listEl = document.getElementById('upload-list');
+        const countEl = document.getElementById('upload-count');
+        if (panel) panel.classList.remove('hidden');
+        if (listEl) listEl.innerHTML = '';
+        let failed = 0;
+
+        for (let i = 0; i < files.length; i += 1) {
+            const job = files[i];
+            const file = job.file || job;
+            const targetPath = job.path === undefined ? path : job.path;
+            const label = job.path && job.path !== path
+                ? `${targetPath.slice(String(path || '').length + 1)}/${file.name}`
+                : file.name;
+            const item = document.createElement('div');
+            item.className = 'upload-item';
+            item.innerHTML = `
+                <div style="flex:1;min-width:0;">
+                    <div class="upload-item-name">${esc(label)}</div>
+                    <div class="upload-item-progress"><div class="upload-item-progress-fill"></div></div>
+                </div>
+                <div class="upload-item-status">${I18n.t("Uploading...")}</div>
+            `;
+            listEl?.appendChild(item);
+            if (countEl) countEl.textContent = `${i + 1}/${files.length}`;
+            const fill = item.querySelector('.upload-item-progress-fill');
+            const status = item.querySelector('.upload-item-status');
+            try {
+                await API.mounts.upload(mountId, targetPath, file, (pct) => {
+                    if (fill) fill.style.width = `${pct}%`;
+                    if (status) status.textContent = `${pct}%`;
+                });
+                if (status) status.textContent = I18n.t("Done");
+            } catch (err) {
+                failed += 1;
+                if (status) status.textContent = I18n.t("Failed");
+                Components.toast(`${file.name}: ${I18n.error(err.message) || I18n.t("Upload failed")}`, 'error');
+            }
+        }
+
+        if (countEl) countEl.textContent = '';
+        if (panel) setTimeout(() => panel.classList.add('hidden'), 1200);
+        if (failed < files.length) {
+            Components.toast(files.length === 1
+                ? I18n.t("1 file uploaded")
+                : I18n.t("{0} files uploaded", { 0: files.length - failed }), 'success');
+        }
+        refresh();
+    }
+
+    async function downloadMountFile(item) {
+        try {
+            const blob = await decryptFileBlob(item);
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = item.name;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1200);
+            Components.toast(I18n.t("Download started"), 'info');
+        } catch (err) {
+            Components.toast(I18n.t("Download failed: {0}", { 0: I18n.error(err.message) }), 'error');
+        }
+    }
+
     async function loadOffline() {
         currentPage = 'offline';
         currentFolderId = null;
         clearSelection();
         showFilesView();
         showLoading(true);
-
         try {
             const data = await API.files.list({ page_size: '300' });
             allFolders = [];
@@ -1849,6 +2679,10 @@ const FileManager = (() => {
     }
 
     async function createFolder() {
+        if (isMountView()) {
+            await createMountFolder();
+            return;
+        }
         if (!canAcceptUploads()) {
             Components.toast(I18n.t("Connect a computer to add folders here"), 'info');
             return;
@@ -1859,38 +2693,81 @@ const FileManager = (() => {
             await API.folders.create(name.trim(), currentFolderId || null);
             Components.toast(I18n.t("Folder created"), 'success');
             refresh();
-            if (currentPage === 'files') SidebarTree.refresh(currentFolderId || null);
         } catch (err) {
             Components.toast(err.message, 'error');
         }
     }
 
+    // Page size used while sweeping the drive for a text search. The server
+    // clamps /files' page_size to 1..100, so asking for more would silently fall
+    // back to 50 rows and the "all results" page would look truncated.
+    const SEARCH_PAGE_SIZE = 100;
+    // A guard so a huge library cannot spin forever (100 pages = 10000 hits).
+    const SEARCH_MAX_PAGES = 100;
+
+    // Reads every page of a drive text search, not just the first one, so the
+    // results view really shows all hits instead of the server's first page.
+    async function fetchAllDriveSearchFiles(query) {
+        const pageSize = SEARCH_PAGE_SIZE;
+        const first = await API.files.list({ search: query, page: '1', page_size: String(pageSize) });
+        const firstFiles = Array.isArray(first.files) ? first.files : [];
+        const total = Number(first.total || firstFiles.length);
+        if (!(total > firstFiles.length)) return firstFiles;
+
+        const pages = Math.min(Math.ceil(total / pageSize), SEARCH_MAX_PAGES);
+        const pending = [];
+        for (let p = 2; p <= pages; p += 1) {
+            pending.push(API.files.list({ search: query, page: String(p), page_size: String(pageSize) }));
+        }
+        const rest = await Promise.allSettled(pending);
+
+        const seenIds = new Set();
+        const files = [];
+        [firstFiles, ...rest.map((r) => (r.status === 'fulfilled' && Array.isArray(r.value.files) ? r.value.files : []))]
+            .forEach((list) => list.forEach((f) => {
+                if (!f || seenIds.has(f.id)) return;
+                seenIds.add(f.id);
+                files.push(f);
+            }));
+        return files;
+    }
+
+    // A text search sweeps the whole drive and every shared directory, exactly
+    // like the dropdown's "所有结果" link promises. Folders are matched by name
+    // through /folders/all, which answers unpaged with every hit.
     async function quickSearch(query) {
         hideSearchDropdown();
-        const q = String(query || '').trim().toLowerCase();
-
-        // In folder view, search only within the currently opened folder.
-        if (currentPage === 'files') {
-            const folders = (allFolders || []).filter((f) => String(f.name || '').toLowerCase().includes(q));
-            const files = (allFiles || []).filter((f) => String(f.name || '').toLowerCase().includes(q));
-            filteredFolders = folders;
-            filteredFiles = files;
-            renderItems(filteredFolders, filteredFiles, { keepSelection: true });
-            return;
-        }
+        const q = String(query || '').trim();
+        lastSearchQuery = q;
+        // The route can be reloaded or shared as a link, so the box shows the
+        // query that is actually being swepped rather than whatever was typed
+        // before the page was reloaded.
+        const topInput = document.getElementById('search-input');
+        if (topInput && topInput.value !== q) topInput.value = q;
 
         currentPage = 'search';
+        currentFolderId = null;
+        clearSelection();
         showFilesView();
         showLoading(true);
         try {
-            const data = await API.files.list({ search: query, page_size: '300' });
-            allFolders = [];
-            allFiles = data.files || [];
-            filteredFolders = [];
+            const [driveResult, folderResult, mountResult] = await Promise.allSettled([
+                fetchAllDriveSearchFiles(q),
+                q ? API.folders.all(q) : Promise.resolve({ folders: [] }),
+                q ? API.mounts.search(q, '', 200) : Promise.resolve({ results: [] }),
+            ]);
+            const driveFiles = driveResult.status === 'fulfilled' ? (driveResult.value || []) : [];
+            const driveFolders = folderResult.status === 'fulfilled' ? (folderResult.value.folders || []) : [];
+            const mountResults = mountResult.status === 'fulfilled'
+                ? splitMountSearchResults(mountResult.value.results)
+                : { folders: [], files: [] };
+            allFolders = [...driveFolders, ...mountResults.folders];
+            allFiles = [...driveFiles, ...mountResults.files];
+            filteredFolders = [...allFolders];
             filteredFiles = [...allFiles];
             renderItems(filteredFolders, filteredFiles);
             renderSearchChipBar();
-            setBreadcrumbText(I18n.t("Search: {0}", { 0: query }));
+            setBreadcrumbText(I18n.t("Search: {0}", { 0: q }));
         } catch {
             Components.toast(I18n.t("Search failed"), 'error');
         } finally {
@@ -1898,18 +2775,81 @@ const FileManager = (() => {
         }
     }
 
+    // The advanced form never sets a page, so the server answers page 1 only.
+    // This sweeps the remaining pages so the results view shows every hit, the
+    // same promise the dropdown's "All results" link makes.
+    async function fetchAllAdvancedSearchPages(params) {
+        const pageSize = Number(params.page_size || 100) || 100;
+        const first = await API.search.advanced(params);
+        const firstFiles = Array.isArray(first.files) ? first.files : [];
+        const firstFolders = Array.isArray(first.folders) ? first.folders : [];
+        const total = Number(first.total || (firstFiles.length + firstFolders.length));
+        if (!(total > (firstFiles.length + firstFolders.length))) {
+            return { files: firstFiles, folders: firstFolders };
+        }
+
+        // Files and folders are counted together in `total`, so a page of rows
+        // may hold either kind. Asking for exactly ceil(total/pageSize) pages is
+        // the tightest safe bound: a page returning fewer rows than the page size
+        // means the end of the list was reached.
+        const pages = Math.min(Math.ceil(total / pageSize) + 1, SEARCH_MAX_PAGES);
+        const pending = [];
+        for (let p = 2; p <= pages; p += 1) {
+            pending.push(API.search.advanced({ ...params, page: String(p) }));
+        }
+        const rest = await Promise.allSettled(pending);
+
+        const seenFiles = new Set();
+        const seenFolders = new Set();
+        const files = [];
+        const folders = [];
+        [
+            { files: firstFiles, folders: firstFolders },
+            ...rest.map((r) => (r.status === 'fulfilled' && r.value)
+                ? { files: Array.isArray(r.value.files) ? r.value.files : [], folders: Array.isArray(r.value.folders) ? r.value.folders : [] }
+                : { files: [], folders: [] }),
+        ].forEach((page) => {
+            page.files.forEach((f) => {
+                if (!f || seenFiles.has(f.id)) return;
+                seenFiles.add(f.id);
+                files.push(f);
+            });
+            page.folders.forEach((f) => {
+                if (!f || seenFolders.has(f.id)) return;
+                seenFolders.add(f.id);
+                folders.push(f);
+            });
+        });
+        return { files, folders };
+    }
+
     async function applyAdvancedSearch() {
         hideSearchDropdown();
         const params = collectAdvancedSearchParams();
 
         currentPage = 'search';
+        // The advanced panel is not a text search, so a later chip click must not
+        // narrow the list against a stale text query.
+        lastSearchQuery = '';
         showFilesView();
         showLoading(true);
 
         try {
-            const data = await API.search.advanced(params);
-            allFolders = data.folders || [];
-            allFiles = data.files || [];
+            // Shared directories have no owner, trash or star metadata, so they
+            // only join a text search that is not filtering on those properties.
+            const textQuery = params.q || params.name || params.words || '';
+            const location = params.location || 'Anywhere';
+            const canSeeMounts = !params.in_trash && !params.starred && !params.encrypted
+                && !params.shared_to && !params.approval_awaiting && !params.approval_requested
+                && (!params.owner || params.owner === 'Not me')
+                && (location === 'Anywhere' || location === 'My Drive');
+            const mountPromise = textQuery && canSeeMounts
+                ? API.mounts.search(textQuery, params.type || '', 200).catch(() => ({ results: [] }))
+                : Promise.resolve({ results: [] });
+            const [data, mountData] = await Promise.all([fetchAllAdvancedSearchPages(params), mountPromise]);
+            const mountItems = filterMountsByModified(splitMountSearchResults(mountData.results).items, params);
+            allFolders = [...(data.folders || []), ...mountItems.filter((item) => item.mime_type === 'folder')];
+            allFiles = [...(data.files || []), ...mountItems.filter((item) => item.mime_type !== 'folder')];
             filteredFolders = [...allFolders];
             filteredFiles = [...allFiles];
             renderItems(filteredFolders, filteredFiles);
@@ -2055,6 +2995,20 @@ const FileManager = (() => {
         filteredFolders = sorted.folders;
         filteredFiles = sorted.files;
 
+        // A jump link names one row that has to be on screen, so a filter left
+        // over from the page the link was clicked on may not hide that very
+        // row — otherwise the folder opens with nothing to flash.
+        const markedId = highlightedItemId();
+        if (markedId && ![...sorted.folders, ...sorted.files].some((i) => i.id === markedId)) {
+            const target = [...(folders || []), ...(files || [])].find((i) => i.id === markedId);
+            if (target) {
+                if (target.mime_type === 'folder') sorted.folders = [...sorted.folders, target];
+                else sorted.files = [...sorted.files, target];
+                filteredFolders = sorted.folders;
+                filteredFiles = sorted.files;
+            }
+        }
+
         grid.innerHTML = '';
         updateListHeaderLabels();
         updateSortArrows();
@@ -2070,7 +3024,13 @@ const FileManager = (() => {
             document.getElementById('empty-title').textContent = isTrash ? I18n.t("Trash is empty") : I18n.t("No files found");
             document.getElementById('empty-desc').textContent = isTrash
                 ? I18n.t("Items in Trash are deleted after 30 days.")
-                : I18n.t("Use New or Upload to add files.");
+                : (currentPage === 'search'
+                    ? I18n.t("Nothing matched your search.")
+                    : (currentPage === 'mount'
+                        ? I18n.t("This shared drive is empty.")
+                        : (currentPage === 'public-shares'
+                            ? I18n.t("管理员还没有发布任何共享目录。")
+                            : I18n.t("Use New or Upload to add files."))));
             updateSelectionUI();
             return;
         }
@@ -2114,6 +3074,17 @@ const FileManager = (() => {
         } else {
             syncSelectionStyles();
         }
+
+        // The location chip of a search result starts as "My Drive" or as the
+        // cache value, so any folder whose name is not cached yet is resolved
+        // after the fact instead of blocking the whole listing on HTTP calls.
+        if (options.resolveLocations !== false && (currentPage === 'search' || currentPage === 'home')) {
+            resolveHomeListLocations([...filteredFolders, ...filteredFiles], grid);
+        }
+
+        // A link that named a row (?hl=…) is honoured on every listing, which is
+        // what makes the flash survive a reload or a URL pasted to someone else.
+        revealHighligtedItem();
     }
 
     function createRow(item, type, isTrash) {
@@ -2125,12 +3096,22 @@ const FileManager = (() => {
 
         const isHomeSuggested = currentPage === 'home';
         const isSharedWith = currentPage === 'shared-with';
+        // A search result is listed away from its own folder, so the size
+        // column becomes a location chip that opens the containing folder.
+        const isSearchResult = currentPage === 'search';
+        const isMountItem = Boolean(item.is_mount || item.is_mount_entry);
+        const isPublicMount = isPublicMountItem(item);
+        if (isPublicMount) row.classList.add('is-shared-mount');
 
         let owner = itemOwner(item);
         let modifiedBy = item.last_modified_by || owner || I18n.t("Admin");
         let sizeText = type === 'folder' ? '—' : Components.formatSize(item.size);
         let modifiedText = `${Components.formatDate(item.updated_at || item.created_at)}${type === 'file' ? I18n.t(" by {0}", { 0: modifiedBy }) : ''}`;
         let locationText = buildLocationLabel(item.folder_id);
+        if (isMountItem) {
+            modifiedText = item.updated_at ? Components.formatDate(item.updated_at) : '—';
+            sizeText = type === 'folder' ? '—' : Components.formatSize(item.size);
+        }
         if (isSharedWith) {
             modifiedText = Components.formatDate(item.shared_at || item.updated_at || item.created_at);
             sizeText = capitalizeRole(item.share_role || 'viewer');
@@ -2138,11 +3119,30 @@ const FileManager = (() => {
         if (isHomeSuggested) {
             locationText = resolveHomeLocationName(item.folder_id) || '…';
         }
+        if (isSearchResult) {
+            // A shared-directory hit has no folder id, so its location is the
+            // mount name plus the directory part of the path.
+            if (isMountItem) {
+                const segments = String(item.mount_path || '').split('/').filter(Boolean);
+                segments.pop();
+                const mountName = item.mount_name || I18n.t("Shared drive");
+                locationText = segments.length ? `${mountName} / ${segments.join('/')}` : mountName;
+            } else {
+                locationText = resolveHomeLocationName(item.folder_id) || I18n.t("My Drive");
+            }
+        }
         const lockBadge = '';
-        const sharedBadge = showSharedBadgeForItem(item) ? renderSharedBadge() : '';
+        const sharedBadge = showSharedBadgeForItem(item)
+            ? renderSharedBadge()
+            : (isPublicMount ? renderPublicMountBadge() : '');
         const folderIconSvg = '<svg viewBox="0 0 24 24" width="16" height="16" fill="#5f6368"><path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>';
         const reasonText = isHomeSuggested ? formatHomeReason(item) : '';
         const ownerCellHtml = renderOwnerCell(item);
+        // Home and the search results page both list an item away from its own
+        // folder, so both get a location chip in place of the size column.
+        const locationCellHtml = (isHomeSuggested || isSearchResult)
+            ? `<a class="home-location-cell" data-folder="${esc(item.folder_id || '')}" href="${revealingFolderPath(item)}">${folderIconSvg}<span class="home-location-text">${esc(locationText)}</span></a>`
+            : '';
 
         row.innerHTML = `
             <div class="file-cell file-name">
@@ -2158,13 +3158,16 @@ const FileManager = (() => {
             <div class="file-cell cell-date">${isHomeSuggested
                 ? ownerCellHtml
                 : esc(modifiedText)}</div>
-            <div class="file-cell cell-size">${isHomeSuggested
-                ? `<a class="home-location-cell" data-folder="${esc(item.folder_id || '')}" href="/files${item.folder_id ? `/${item.folder_id}` : ''}">${folderIconSvg}<span class="home-location-text">${esc(locationText)}</span></a>`
-                : sizeText}</div>
+            <div class="file-cell cell-size">${locationCellHtml || sizeText}</div>
             <div class="file-cell file-actions">
-                <button class="btn-icon action-share" title="${I18n.t("Share")}"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M18 16.08a2.9 2.9 0 0 0-1.96.77L8.91 12.7a2.9 2.9 0 0 0 0-1.39l7.05-4.11A2.99 2.99 0 1 0 15 5a2.9 2.9 0 0 0 .09.7L8.04 9.81A3 3 0 1 0 8 14.19l7.12 4.16a2.96 2.96 0 1 0 2.88-2.27z"/></svg></button>
-                <button class="btn-icon action-download" title="${I18n.t("Download")}"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M5 20h14v-2H5m14-9h-4V3H9v6H5l7 7 7-7z"/></svg></button>
-                <button class="btn-icon action-more" title="${I18n.t("More")}"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg></button>
+                ${isMountItem
+                    ? (type === 'folder'
+                        ? `<button class="btn-icon action-more" title="${I18n.t("More")}"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg></button>`
+                        : `<button class="btn-icon action-download" title="${I18n.t("Download")}"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M5 20h14v-2H5m14-9h-4V3H9v6H5l7 7 7-7z"/></svg></button>
+                           <button class="btn-icon action-more" title="${I18n.t("More")}"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg></button>`)
+                    : `<button class="btn-icon action-share" title="${I18n.t("Share")}"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M18 16.08a2.9 2.9 0 0 0-1.96.77L8.91 12.7a2.9 2.9 0 0 0 0-1.39l7.05-4.11A2.99 2.99 0 1 0 15 5a2.9 2.9 0 0 0 .09.7L8.04 9.81A3 3 0 1 0 8 14.19l7.12 4.16a2.96 2.96 0 1 0 2.88-2.27z"/></svg></button>
+                       <button class="btn-icon action-download" title="${I18n.t("Download")}"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M5 20h14v-2H5m14-9h-4V3H9v6H5l7 7 7-7z"/></svg></button>
+                       <button class="btn-icon action-more" title="${I18n.t("More")}"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg></button>`}
             </div>
         `;
 
@@ -2188,9 +3191,11 @@ const FileManager = (() => {
 
         if (type === 'folder') {
             const folderSharedBadge = showSharedBadgeForItem(item) ? renderSharedBadge() : '';
+            const publicMountBadge = isPublicMountItem(item) ? renderPublicMountBadge(true) : '';
+            if (isPublicMountItem(item)) card.classList.add('is-shared-mount');
             card.innerHTML = `
                 <span class="folder-chip-icon">${getIcon('folder', item.mime_type, item.name)}</span>
-                <span class="folder-chip-name" title="${esc(item.name)}">${esc(item.name)}</span>${folderSharedBadge}
+                <span class="folder-chip-name" title="${esc(item.name)}">${esc(item.name)}</span>${folderSharedBadge}${publicMountBadge}
                 <button class="btn-icon action-more card-more-btn" title="${I18n.t("More")}" aria-label="${I18n.t("More")}"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg></button>
             `;
             bindItemRowEvents(card, item, type, isTrash);
@@ -2201,12 +3206,30 @@ const FileManager = (() => {
         const me = getCurrentUser();
         const edited = item.updated_at && item.created_at
             && new Date(item.updated_at).getTime() > new Date(item.created_at).getTime();
+        const isMountItem = Boolean(item.is_mount || item.is_mount_entry);
         const owner = (item.owner_id && me.id && item.owner_id === me.id) ? '' : itemOwner(item);
         const when = Components.formatDate(item.updated_at || item.created_at);
-        const reason = owner
+        let reason = owner
             ? I18n.t(edited ? '{1} edited \u00b7 {0}' : '{1} created \u00b7 {0}', { 0: when, 1: owner })
             : I18n.t(edited ? 'You edited \u00b7 {0}' : 'You created \u00b7 {0}', { 0: when });
+        if (isMountItem) {
+            reason = item.updated_at
+                ? I18n.t('Shared drive \u00b7 {0}', { 0: when })
+                : I18n.t('Shared drive');
+        }
         const fileSharedBadge = showSharedBadgeForItem(item) ? renderSharedBadge() : '';
+        // Inside a card there is no room for a fifth column, so the folder that
+        // holds a search hit is shown on the line that usually carries the
+        // author, and the card links to that folder instead of the file.
+        const isSearchResult = currentPage === 'search';
+        const cardLocation = isSearchResult
+            ? (isMountItem
+                ? (item.mount_name || I18n.t("Shared drive"))
+                : (resolveHomeLocationName(item.folder_id) || I18n.t("My Drive")))
+            : '';
+        const cardSubHtml = cardLocation
+            ? `<a class="card-loc" data-folder="${esc(item.folder_id || '')}" href="${revealingFolderPath(item)}">${cardLocation}</a>`
+            : esc(reason);
 
         card.innerHTML = `
             <div class="card-thumb" id="thumb-${item.id}">${getIcon('file', item.mime_type, item.name)}</div>
@@ -2215,7 +3238,7 @@ const FileManager = (() => {
                 <span class="card-type-icon">${getIcon('file', item.mime_type, item.name)}</span>
                 <div class="card-meta-text">
                     <div class="card-name" title="${esc(item.name)}">${esc(item.name)}${fileSharedBadge}</div>
-                    <div class="card-sub">${esc(reason)}</div>
+                    <div class="card-sub">${cardSubHtml}</div>
                 </div>
             </div>
         `;
@@ -2254,12 +3277,12 @@ const FileManager = (() => {
         });
 
         container.addEventListener('click', (e) => {
-            if (e.target.closest('.action-more,.action-share,.action-download,.file-checkbox')) return;
+            if (e.target.closest('.action-more,.action-share,.action-download,.file-checkbox,.home-location-cell,.card-loc')) return;
 
             // Recent page should open items with a single click.
             if (currentPage === 'recent') {
                 if (type === 'folder' || type === 'suggested-folder') {
-                    App.navigate(folderNavPath(item.id));
+                    App.navigate(itemNavPath(item));
                 } else {
                     openFile(item);
                 }
@@ -2270,7 +3293,7 @@ const FileManager = (() => {
             // Open files and folders on single tap in mobile/tablet widths.
             if (window.matchMedia('(max-width: 820px)').matches) {
                 if (type === 'folder' || type === 'suggested-folder') {
-                    App.navigate(folderNavPath(item.id));
+                    App.navigate(itemNavPath(item));
                 } else {
                     openFile(item);
                 }
@@ -2282,7 +3305,7 @@ const FileManager = (() => {
 
         container.addEventListener('dblclick', () => {
             if (type === 'folder') {
-                App.navigate(folderNavPath(item.id));
+                App.navigate(itemNavPath(item));
                 return;
             }
             openFile(item);
@@ -2290,6 +3313,7 @@ const FileManager = (() => {
 
         container.addEventListener('contextmenu', (e) => {
             e.preventDefault();
+            hideBlankMenu();
             contextTarget = { type, data: item, isTrash };
             showContextMenu(e.clientX, e.clientY);
         });
@@ -2308,10 +3332,18 @@ const FileManager = (() => {
 
         downloadBtn?.addEventListener('click', async (e) => {
             e.stopPropagation();
+            if (item.is_mount_entry) {
+                await downloadMountFile(item);
+                return;
+            }
             await downloadPayloadAsZip({ type, data: item });
         });
 
         container.addEventListener('dragstart', (e) => {
+            if (item?.is_mount || item?.is_mount_entry) {
+                e.preventDefault();
+                return;
+            }
             dragPayload = { type, data: item };
             e.dataTransfer.effectAllowed = 'move';
         });
@@ -2324,6 +3356,8 @@ const FileManager = (() => {
 
     function setupDropTarget(container, item, type) {
         if (type !== 'folder') return;
+        // Moving items in and out of shared directories is not supported.
+        if (item?.is_mount || item?.is_mount_entry) return;
 
         container.addEventListener('dragenter', (e) => {
             if (!dragPayload) return;
@@ -2419,21 +3453,32 @@ const FileManager = (() => {
     function syncTrashActionLabels(target = contextTarget) {
         const trashMode = inTrashView();
         const computerList = currentPage === 'computers' && !currentFolderId;
+        const mountMode = currentPage === 'mount';
 
         setActionLabel(
             document.getElementById('bulk-delete'),
-            trashMode ? TrashCopy.deleteForever : (computerList ? I18n.t("Remove device") : I18n.t("Delete")),
+            (trashMode || mountMode) ? TrashCopy.deleteForever : (computerList ? I18n.t("Remove device") : I18n.t("Delete")),
         );
         setActionLabel(document.getElementById('bulk-restore'), TrashCopy.restore);
 
-        setElementHidden(document.getElementById('bulk-share'), trashMode);
-        setElementHidden(document.getElementById('bulk-move'), trashMode);
-        setElementHidden(document.getElementById('bulk-restore'), !trashMode);
+        // Sharing, moving and restoring do not apply inside a shared directory,
+        // so the floating selection bar hides them there (like the context menu).
+        const hideSelectionAction = (el, hidden) => {
+            if (!el) return;
+            setElementHidden(el, hidden);
+            el.style.display = hidden ? 'none' : '';
+        };
+        const writesNotAvailable = trashMode || mountMode;
+        hideSelectionAction(document.getElementById('bulk-share'), writesNotAvailable);
+        hideSelectionAction(document.getElementById('bulk-move'), writesNotAvailable);
+        hideSelectionAction(document.getElementById('bulk-restore'), !trashMode);
+        // A read-only shared directory must not offer a delete action at all.
+        hideSelectionAction(document.getElementById('bulk-delete'), mountMode && !mountWriteAllowed());
 
         const detailsDeleteBtn = document.getElementById('details-delete-btn');
         if (detailsDeleteBtn) {
-            const label = trashMode ? TrashCopy.deleteForever : I18n.t("Delete");
-            detailsDeleteBtn.title = trashMode ? TrashCopy.deleteForever : TrashCopy.moveToTrash;
+            const label = (trashMode || mountMode) ? TrashCopy.deleteForever : I18n.t("Delete");
+            detailsDeleteBtn.title = (trashMode || mountMode) ? TrashCopy.deleteForever : TrashCopy.moveToTrash;
             detailsDeleteBtn.setAttribute('aria-label', label);
             const textNode = detailsDeleteBtn.lastChild;
             if (textNode?.nodeType === Node.TEXT_NODE) {
@@ -2474,6 +3519,7 @@ const FileManager = (() => {
 
         const inTrash = isTrashMode(target);
         const isFolder = target && target.type === 'folder';
+        const isMountEntry = Boolean(target?.data?.is_mount_entry || target?.data?.is_mount);
         const allowed = inTrash
             ? new Set(isFolder
                 ? ['open', 'restore', 'info', 'delete']
@@ -2515,6 +3561,18 @@ const FileManager = (() => {
             setElementHidden(actionMap.open_with, !showOpenWith);
             actionMap.open_with.style.display = showOpenWith ? '' : 'none';
         }
+        if (actionMap.open_folder) {
+            // Only worth offering when the row is listed away from its own
+            // folder: on the search results page, Recent, Starred and the
+            // off-line list. Inside the folder listing the action is a no-op.
+            const inOwnFolder = (currentPage === 'files' || currentPage === 'computers')
+                && !target?.data?.is_mount_entry
+                && !target?.data?.is_mount
+                && String(target?.data?.folder_id || '') === String(currentFolderId || '');
+            const showOpenFolder = !inTrash && target?.type === 'file' && !inOwnFolder;
+            setElementHidden(actionMap.open_folder, !showOpenFolder);
+            actionMap.open_folder.style.display = showOpenFolder ? '' : 'none';
+        }
 
         const computerEntry = target && target.type === 'folder' && isComputerListEntry(target.data);
         if (computerEntry) {
@@ -2524,6 +3582,32 @@ const FileManager = (() => {
                     actionMap[action].style.display = 'none';
                 }
             });
+        }
+
+        if (isMountEntry) {
+            // Shared-directory items support open/download/delete only; sharing,
+            // renaming, moving and starring belong to My Drive items.
+            ['share', 'get_link', 'request_approval', 'copy', 'rename', 'move', 'offline', 'open_with', 'star', 'restore'].forEach((action) => {
+                if (actionMap[action]) {
+                    setElementHidden(actionMap[action], true);
+                    actionMap[action].style.display = 'none';
+                }
+            });
+            if (actionMap.delete) {
+                const canDelete = Boolean(target.data?.is_mount ? false : currentMount?.can_write);
+                setElementHidden(actionMap.delete, !canDelete);
+                actionMap.delete.style.display = canDelete ? '' : 'none';
+                actionMap.delete.textContent = I18n.t("Delete forever");
+                setActionLabel(actionMap.delete, I18n.t("Delete forever"));
+            }
+            if (actionMap.download) {
+                const canDownload = target.type === 'file';
+                setElementHidden(actionMap.download, !canDownload);
+                actionMap.download.style.display = canDownload ? '' : 'none';
+                const label = I18n.t("Download");
+                actionMap.download.textContent = label;
+                setActionLabel(actionMap.download, label);
+            }
         }
 
         if (inTrash) {
@@ -2654,40 +3738,33 @@ const FileManager = (() => {
         syncSelectionStyles();
     }
 
-    function syncToolbarSlot() {
-        const app = document.getElementById('app');
-        const gridVisible = !document.getElementById('file-grid')?.classList.contains('hidden');
-        app?.classList.toggle('reserve-toolbar-slot', currentPage === 'computers' && gridVisible);
-    }
-
     function updateSelectionUI() {
         const bar = document.getElementById('selection-bar');
         const count = document.getElementById('selection-count');
-        const chipBar = document.getElementById('md3-chip-bar');
         if (!bar || !count) return;
 
+        // The selection bar floats over the page (fixed), so toggling it never
+        // moves the rows the user is clicking, and the filter chips stay put.
         if (!selectedItems.size) {
             bar.classList.add('hidden');
-            if (currentPage === 'files' || currentPage === 'search') {
-                chipBar?.classList.remove('hidden');
-            }
-            syncToolbarSlot();
             return;
         }
 
         count.textContent = I18n.t("{0} {1} selected", { 0: selectedItems.size, 1: selectedItems.size === 1 ? 'item' : 'items' });
         syncTrashActionLabels();
-        chipBar?.classList.add('hidden');
         bar.classList.remove('hidden');
-        syncToolbarSlot();
     }
 
     async function handleContextAction(action, target) {
         const { type, data, isTrash } = target;
+        if (data?.is_mount_entry && action === 'delete') {
+            await deleteMountItem(data);
+            return;
+        }
         switch (action) {
             case 'open':
                 if (type === 'folder') {
-                    App.navigate(`/files/${data.id}`);
+                    App.navigate(itemNavPath(data));
                 } else {
                     openFile(data);
                 }
@@ -2695,10 +3772,25 @@ const FileManager = (() => {
             case 'open_with':
                 if (type === 'file') showOpenWithDialog(data);
                 return;
+            case 'open_folder':
+                // Used from the search results page: a hit is listed outside
+                // its folder, so the user needs a way to get to the folder
+                // without opening the file first.
+                App.navigate(revealingFolderPath(data));
+                return;
             case 'share':
                 openShareModal({ type, data });
                 return;
             case 'get_link':
+                // On a results page the interesting link is not "open this
+                // file" but "show me where it lives", so the copied link is the
+                // folder URL that carries the jump marker. Whoever opens it
+                // lands on the same folder with the same row flashing.
+                if (currentPage === 'search') {
+                    await navigator.clipboard.writeText(`${location.origin}${revealingFolderPath(data)}`);
+                    Components.toast(I18n.t("Link copied to clipboard"), 'success');
+                    return;
+                }
                 await navigator.clipboard.writeText(buildShareLink(data.id));
                 Components.toast(I18n.t("Link copied to clipboard"), 'success');
                 return;
@@ -2809,6 +3901,10 @@ const FileManager = (() => {
     }
 
     async function toggleStar(type, data) {
+        if (data?.is_mount || data?.is_mount_entry) {
+            Components.toast(I18n.t("Items in shared drives cannot be starred"), 'info');
+            return;
+        }
         if (type === 'file') {
             await API.files.update(data.id, { is_starred: !data.is_starred });
         } else {
@@ -3422,6 +4518,10 @@ const FileManager = (() => {
     async function bulkShare() {
         if (!selectedItems.size) return;
         const ids = Array.from(selectedItems);
+        if (ids.some((id) => findSelectedPayload(id)?.data?.is_mount_entry)) {
+            Components.toast(I18n.t("Items in shared drives cannot be shared"), 'info');
+            return;
+        }
         if (ids.length === 1) {
             const item = findSelectedPayload(ids[0]);
             if (item) openShareModal(item);
@@ -3457,12 +4557,23 @@ const FileManager = (() => {
         const ids = Array.from(selectedItems);
         if (!ids.length) return;
         const payloads = ids.map((id) => findSelectedPayload(id)).filter(Boolean);
+        const mountFiles = payloads.filter((p) => p.type === 'file' && p.data?.is_mount_entry);
+        if (mountFiles.length) {
+            for (const payload of mountFiles) {
+                await downloadMountFile(payload.data);
+            }
+            return;
+        }
         await downloadPayloadListAsZip(payloads, `drive-selection-${Date.now()}.zip`);
     }
 
     async function bulkMove() {
         const ids = Array.from(selectedItems);
         if (!ids.length) return;
+        if (ids.some((id) => findSelectedPayload(id)?.data?.is_mount_entry)) {
+            Components.toast(I18n.t("Items in shared drives cannot be moved"), 'info');
+            return;
+        }
         const folderId = await Components.prompt(I18n.t("Move selected to folder ID"), currentFolderId || '');
         if (folderId === null) return;
         for (const id of ids) {
@@ -3481,6 +4592,35 @@ const FileManager = (() => {
     async function bulkDelete() {
         const ids = Array.from(selectedItems);
         if (!ids.length) return;
+
+        const mountPayloads = ids
+            .map((id) => findSelectedPayload(id))
+            .filter((payload) => payload && payload.data?.is_mount_entry);
+        if (mountPayloads.length) {
+            if (!mountWriteAllowed()) {
+                Components.toast(I18n.t("This shared drive is read-only"), 'info');
+                return;
+            }
+            const ok = await Components.confirm(
+                I18n.t("Delete forever?"),
+                mountPayloads.length === 1
+                    ? I18n.t("\"{0}\" will be deleted forever.", { 0: mountPayloads[0].data.name })
+                    : I18n.t("{0} items will be deleted forever.", { 0: mountPayloads.length }),
+                I18n.t("Delete forever"),
+            );
+            if (!ok) return;
+            for (const payload of mountPayloads) {
+                try {
+                    await API.mounts.remove(payload.data.mount_id, payload.data.mount_path);
+                } catch (err) {
+                    Components.toast(I18n.error(err.message) || I18n.t("Delete failed"), 'error');
+                }
+            }
+            clearSelection();
+            Components.toast(I18n.t("Deleted forever"), 'success');
+            refresh();
+            return;
+        }
 
         if (currentPage === 'computers' && !currentFolderId) {
             const devices = ids
@@ -3543,7 +4683,6 @@ const FileManager = (() => {
         clearSelection();
         Components.toast(TrashCopy.movedToTrashToast, 'success');
         refresh();
-        if (currentPage === 'files') SidebarTree.refresh(currentFolderId || null);
     }
 
     async function bulkRestore() {
@@ -3649,6 +4788,13 @@ const FileManager = (() => {
         const headerIcon = document.getElementById('details-header-icon');
         if (headerIcon) headerIcon.innerHTML = getIcon(type, data.mime_type, data.name);
 
+        const accessBox = document.querySelector('.m3-details-access');
+        if (accessBox) accessBox.style.display = (data.is_mount || data.is_mount_entry) ? 'none' : '';
+        if (data.is_mount || data.is_mount_entry) {
+            const avatars = document.getElementById('access-avatars');
+            if (avatars) avatars.innerHTML = '';
+        } else renderAccessAvatars(data.id, type);
+
         // show large icon initially
         preview.innerHTML = getIconLarge(type, data.mime_type, data.name);
         
@@ -3660,7 +4806,7 @@ const FileManager = (() => {
             if (type === 'file') {
                 openFile(data);
             } else if (type === 'folder') {
-                App.navigate(`/files/${data.id}`);
+                App.navigate(itemNavPath(data));
             }
         });
 
@@ -3678,21 +4824,22 @@ const FileManager = (() => {
         // hide delete/rename for read-only shared items
         const isOwned = !data.shared_by_name;
         const isTrash = isTrashMode(payload);
+        const isMountEntry = Boolean(data.is_mount || data.is_mount_entry);
+        const canMountDelete = Boolean(data.is_mount_entry && currentMount?.can_write);
         const detailsShareBtn = document.getElementById('details-share-btn');
         const detailsShareBtn2 = document.getElementById('details-share-btn2');
-        document.getElementById('details-rename-btn')?.style.setProperty('display', isOwned && !isTrash ? '' : 'none');
-        document.getElementById('details-delete-btn')?.style.setProperty('display', isOwned ? '' : 'none');
-        if (!isOwned) nameInput.setAttribute('readonly', '');
-        if (detailsShareBtn) detailsShareBtn.style.setProperty('display', isTrash ? 'none' : '');
-        if (detailsShareBtn2) detailsShareBtn2.style.setProperty('display', isTrash ? 'none' : '');
+        document.getElementById('details-rename-btn')?.style.setProperty('display', !isMountEntry && isOwned && !isTrash ? '' : 'none');
+        document.getElementById('details-delete-btn')?.style.setProperty('display', (isMountEntry ? canMountDelete : isOwned) ? '' : 'none');
+        if (!isOwned || isMountEntry) nameInput.setAttribute('readonly', '');
+        if (detailsShareBtn) detailsShareBtn.style.setProperty('display', isTrash || isMountEntry ? 'none' : '');
+        if (detailsShareBtn2) detailsShareBtn2.style.setProperty('display', isTrash || isMountEntry ? 'none' : '');
         syncTrashActionLabels(payload);
 
         // hide download for folders
         document.getElementById('details-download-btn')?.style.setProperty('display', type === 'folder' ? 'none' : '');
 
-        renderAccessAvatars(data.id, type);
         renderDetailsProperties(payload);
-        renderDetailsActivity(payload);
+        if (!isMountEntry) renderDetailsActivity(payload);
 
         // reset to Details tab
         document.querySelectorAll('.m3-details-tabs .tab-btn').forEach((b) => b.classList.remove('active'));
@@ -3751,6 +4898,22 @@ const FileManager = (() => {
         const box = document.getElementById('details-properties');
         if (!box) return;
         const { data, type } = payload;
+        if (data.is_mount || data.is_mount_entry) {
+            const isFolderEntry = type === 'folder';
+            const mountName = currentMount?.name || data.name;
+            const ICON = (p) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="${p}"/></svg>`;
+            const row = (icon, label, value) => `<div class="property-item"><span class="property-icon">${icon}</span><span class="property-content"><span class="property-label">${label}</span><span class="property-value">${value}</span></span></div>`;
+            box.innerHTML = `
+                <div class="details-section-title">${I18n.t("Details")}</div>
+                ${row(ICON('M14 2H6a2 2 0 0 0-2 2v16c0 1.1.9 2 2 2h12a2 2 0 0 0 2-2V8l-6-6z'), I18n.t("Type"), esc(isFolderEntry ? I18n.t("Folder") : I18n.t("File")))}
+                ${isFolderEntry ? '' : row(ICON('M20 6h-8l-2-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm0 12H4V6h5.17l2 2H20v10z'), I18n.t("Size"), esc(formatSizeStrict(data.size)))}
+                ${row(ICON('M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z'), I18n.t("Location"), `<a href="${esc(data.is_mount ? '/files' : mountFolderPath(data.mount_id || currentMount?.id || '', ''))}">${esc(data.is_mount ? I18n.t("My Drive") : mountName)}</a>`)}
+                ${row(ICON('M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z'), I18n.t("Owner"), esc(I18n.t("Shared drive")))}
+                ${data.updated_at ? row(ICON('M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z'), I18n.t("Modified"), esc(Components.formatAbsoluteDate(data.updated_at))) : ''}
+                ${data.is_mount_entry && currentMount && !currentMount.can_write ? `<div class="panel-sep"></div><div style="padding:8px 0;color:#5f6368;font-size:12px;">${esc(I18n.t("This shared drive is read-only"))}</div>` : ''}
+            `;
+            return;
+        }
         const desc = meta.descriptions[data.id] || '';
         const locationLabel = buildLocationLabel(data.folder_id);
         const ownerName = data.last_modified_by || itemOwner(data);
@@ -4042,6 +5205,7 @@ const FileManager = (() => {
     }
 
     function buildLocationLabel(folderId) {
+        if (currentPage === 'mount') return I18n.t("Shared drive");
         if (!folderId) return currentPage === 'computers' ? I18n.t("Computers") : I18n.t("My Drive");
         if (currentComputerContext) {
             const folder = allFolders.find((f) => f.id === folderId);
@@ -4260,6 +5424,14 @@ const FileManager = (() => {
             const filesEl = document.getElementById('storage-total-files');
             if (freeEl) freeEl.textContent = Components.formatSize(free);
             if (filesEl) filesEl.textContent = String(totalFiles);
+
+            const pctText = `${formatStoragePercentRounded(used, total)}%`;
+            const floatPctEl = document.getElementById('storage-float-pct');
+            if (floatPctEl) floatPctEl.textContent = pctText;
+            const usedTotalEl = document.getElementById('storage-used-total');
+            if (usedTotalEl) usedTotalEl.textContent = usedStr;
+            const quootaEl = document.getElementById('storage-quota');
+            if (quootaEl) quootaEl.textContent = totalStr;
             // Use the backend breakdown, computed over the same (non-trashed)
             // file set as used_bytes, so the four categories add up exactly to
             // "used" shown in the ring. Falls back to client-side categorization
@@ -4281,11 +5453,14 @@ const FileManager = (() => {
                 });
             }
 
+            const counts = { Images: 0, Videos: 0, Documents: 0, Other: 0 };
+            files.forEach((f) => { counts[getStorageCategory(f.mime_type, f.name)] += 1; });
+
             document.getElementById('storage-breakdown').innerHTML = `
-                ${renderBreakdownItem(I18n.t("Images"),    buckets.Images,    '#ea4335', total)}
-                ${renderBreakdownItem(I18n.t("Videos"),    buckets.Videos,    '#fbbc04', total)}
-                ${renderBreakdownItem(I18n.t("Documents"), buckets.Documents, '#4285f4', total)}
-                ${renderBreakdownItem(I18n.t("Other"),     buckets.Other,     '#a142f4', total)}
+                ${renderBreakdownItem('Images', I18n.t("Images"), buckets.Images, '#3f78f0', total, counts.Images)}
+                ${renderBreakdownItem('Videos', I18n.t("Videos"), buckets.Videos, '#a05cf5', total, counts.Videos)}
+                ${renderBreakdownItem('Documents', I18n.t("Documents"), buckets.Documents, '#2fa8d6', total, counts.Documents)}
+                ${renderBreakdownItem('Other', I18n.t("Other"), buckets.Other, '#e08a12', total, counts.Other)}
             `;
 
             const largest = [...files].sort((a, b) => Number(b.size || 0) - Number(a.size || 0)).slice(0, 20);
@@ -4296,26 +5471,30 @@ const FileManager = (() => {
         }
     }
 
-    function renderBreakdownItem(name, bytes, color, quota) {
+    function renderBreakdownItem(theName, label, bytes, color, quota, count) {
         const widthPct = storageQuotaPercentRaw(bytes, quota);
         const pctLabel = formatStoragePercentRounded(bytes, quota);
-        const activeClass = bytes > 0 ? ' break-bar-fill--active' : '';
         const icons = {
-            Images: '<svg viewBox="0 0 24 24" width="18" height="18" fill="' + color + '"><path d="M21 19V5c0-1.1-.9-2-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></svg>',
-            Videos: '<svg viewBox="0 0 24 24" width="18" height="18" fill="' + color + '"><path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/></svg>',
-            Documents: '<svg viewBox="0 0 24 24" width="18" height="18" fill="' + color + '"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>',
-            Other: '<svg viewBox="0 0 24 24" width="18" height="18" fill="' + color + '"><path d="M6 2c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6H6zm7 7V3.5L18.5 9H13z"/></svg>',
+            Images: '<svg viewBox="0 0 24 24" width="18" height="18" fill="#ffffff"><path d="M21 19V5c0-1.1-.9-2-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></svg>',
+            Videos: '<svg viewBox="0 0 24 24" width="18" height="18" fill="#ffffff"><path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/></svg>',
+            Documents: '<svg viewBox="0 0 24 24" width="18" height="18" fill="#ffffff"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>',
+            Other: '<svg viewBox="0 0 24 24" width="18" height="18" fill="#ffffff"><path d="M6 2c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6H6zm7 7V3.5L18.5 9H13z"/></svg>',
         };
         return `
-            <div class="break-item">
-                <div class="break-item-top">
-                    <div class="break-tag">
-                        ${icons[name] || ''}<span>${name}</span>
+            <div class="fd-cat-card">
+                <div class="fd-cat-head">
+                    <span class="fd-cat-icon" style="background-color:${color};">${icons[theName] || ''}</span>
+                    <div class="fd-cat-meta">
+                        <span class="fd-cat-name">${label}</span>
+                        <span class="fd-cat-count">${count} 个文件</span>
                     </div>
-                    <span class="break-size">${bytes > 0 ? `${Components.formatSize(bytes)} · ${pctLabel}%` : '—'}</span>
                 </div>
-                <div class="break-bar-track">
-                    <div class="break-bar-fill${activeClass}" style="width:${widthPct}%; background:${color};"></div>
+                <div class="fd-cat-bar">
+                    <div class="fd-cat-fill" style="width:${widthPct}%; background-color:${color};"></div>
+                </div>
+                <div class="fd-cat-foot">
+                    <span class="fd-cat-size">${bytes > 0 ? Components.formatSize(bytes) : '0 B'}</span>
+                    <span class="fd-cat-pct">${pctLabel}%</span>
                 </div>
             </div>
         `;
@@ -4364,15 +5543,22 @@ const FileManager = (() => {
 
     async function openFile(file) {
         try {
-            const group = getMimeGroup(file.mime_type, 'file', file.name);
-            if (group === 'image') return await openImageEditor(file);
-            if (isJsonMimeOrName(file.mime_type, file.name)) return await openJsonViewer(file);
-            if (group === 'text' || file.mime_type === 'text/markdown') return await openTextEditor(file);
-            if (group === 'pdf') return await openPdfViewer(file);
-            if (group === 'video') return await openVideoPlayer(file);
-            if (group === 'audio') return await openAudioPlayer(file);
-            if (group === 'sheet') return await openSheetViewer(file);
-            return downloadFile(file);
+            const scheme = viewerSchemeFor(file);
+            switch (scheme) {
+                case 'markdown': return await openMarkdownViewer(file);
+                case 'code': return await openCodeViewer(file);
+                case 'json': return await openJsonViewer(file);
+                case 'image': return await openImageEditor(file);
+                case 'pdf': return await openPdfViewer(file);
+                case 'video': return await openVideoPlayer(file);
+                case 'audio': return await openAudioPlayer(file);
+                case 'sheet': return await openSheetViewer(file);
+                case 'office': return await openOfficeViewer(file);
+                case 'archive': return await openArchiveViewer(file);
+                case 'text':
+                case 'rich': return await openTextEditor(file);
+                default: return downloadFile(file);
+            }
         } catch (err) {
             console.error(I18n.t("Failed to open file:"), err);
             Components.toast(I18n.t("Failed to open file: ") + I18n.error(err.message), 'error');
@@ -4403,6 +5589,12 @@ const FileManager = (() => {
             addApp('audio', I18n.t("FreeDrive Audio Player"), I18n.t("Play the audio file"), 'music_note', () => openAudioPlayer(file), true);
         } else if (group === 'sheet') {
             addApp('sheet', I18n.t("FreeDrive Sheets"), I18n.t("View and edit the spreadsheet"), 'table_chart', () => openSheetViewer(file), true);
+        } else if (OFFICE_EXTS.has(getFileExtension(file.name))) {
+            addApp('office', I18n.t("FreeDrive Office Viewer"), I18n.t("Preview Word and PowerPoint documents"), 'description', () => openOfficeViewer(file), true);
+            addApp('download', I18n.t("Download"), I18n.t("Download and open on this device"), 'download', () => downloadFile(file));
+        } else if (ZIP_EXTS.has(getFileExtension(file.name))) {
+            addApp('archive', I18n.t("FreeDrive Archive Viewer"), I18n.t("Browse and preview files inside the ZIP"), 'folder_zip', () => openArchiveViewer(file), true);
+            addApp('download', I18n.t("Download"), I18n.t("Download and open on this device"), 'download', () => downloadFile(file));
         }
 
         if (!apps.length) {
@@ -4470,6 +5662,13 @@ const FileManager = (() => {
     }
 
     async function decryptFileBlob(file) {
+        // Shared-directory files are stored unencrypted on the host, so they
+        // stream through the mount download endpoint (with a ticket when the
+        // directory is not public) rather than the per-file key path.
+        if (file?.is_mount_entry) {
+            const { blob, mime } = await API.mounts.downloadBlob(file.mount_id, file.mount_path);
+            return new Blob([blob], { type: mime || file.mime_type || blob.type });
+        }
         try {
             const { blob, iv, mime } = await API.downloadBlob(file.id);
             const cryptoModule = window.CryptoModule;
@@ -4765,11 +5964,34 @@ const FileManager = (() => {
     }
 
     function updateListHeaderLabels() {
+        if (currentPage === 'search') {
+            // A result is listed away from its own folder, so the last column
+            // shows where the hit lives instead of how big it is.
+            setSortColLabel('.col-name', I18n.t("Name"));
+            setSortColLabel('.col-owner', I18n.t("Owner"));
+            setSortColLabel('.col-date', I18n.t("Last modified"));
+            setSortColLabel('.col-size', I18n.t("Location"));
+            return;
+        }
         if (currentPage === 'shared-with') {
             setSortColLabel('.col-name', I18n.t("Name"));
             setSortColLabel('.col-owner', I18n.t("Shared by"));
             setSortColLabel('.col-date', I18n.t("Date shared"));
             setSortColLabel('.col-size', I18n.t("Access"));
+            return;
+        }
+        if (currentPage === 'mount') {
+            setSortColLabel('.col-name', I18n.t("Name"));
+            setSortColLabel('.col-owner', I18n.t("Shared drive"));
+            setSortColLabel('.col-date', I18n.t("Last modified"));
+            setSortColLabel('.col-size', I18n.t("File size"));
+            return;
+        }
+        if (currentPage === 'public-shares') {
+            setSortColLabel('.col-name', I18n.t("Name"));
+            setSortColLabel('.col-owner', I18n.t("Public share"));
+            setSortColLabel('.col-date', I18n.t("Last modified"));
+            setSortColLabel('.col-size', I18n.t("File size"));
             return;
         }
         setSortColLabel('.col-name', I18n.t("Name"));
@@ -4779,6 +6001,24 @@ const FileManager = (() => {
     }
 
     async function createQuickFile(name, mimeType, textContent) {
+        // New documents inside a shared directory are plain uploads; the
+        // per-file encryption pipeline only covers My Drive.
+        if (isMountView()) {
+            if (!currentMount || !mountCreateAllowed()) {
+                Components.toast(I18n.t("这个共享目录不允许你添加内容"), 'info');
+                return;
+            }
+            const blob = new Blob([textContent || ''], { type: mimeType || 'text/plain' });
+            try {
+                const file = new File([blob], name, { type: mimeType || 'text/plain' });
+                await API.mounts.upload(currentMount.id, mountPath, file, () => {});
+                Components.toast(I18n.t("File created"), 'success');
+                refresh();
+            } catch (err) {
+                Components.toast(err.message, 'error');
+            }
+            return;
+        }
         if (!canAcceptUploads()) {
             Components.toast(I18n.t("Connect a computer to add files here"), 'info');
             return;
@@ -4872,6 +6112,25 @@ const FileManager = (() => {
     async function saveBlobToExistingFile(file, blob, mimeType, newName) {
         const oldName = file.name;
         const nameToUse = newName || file.name;
+
+        // Shared-directory files are written back as plain multipart uploads.
+        // Renaming is a separate (unsupported) operation, so the name is kept.
+        if (file?.is_mount_entry) {
+            if (!mountWriteAllowed()) {
+                Components.toast(I18n.t("This shared drive is read-only"), 'info');
+                return false;
+            }
+            const dir = String(file.mount_path || '').split('/').slice(0, -1).join('/');
+            try {
+                const upload = new File([blob], oldName, { type: mimeType || file.mime_type || blob.type });
+                await API.mounts.upload(file.mount_id, dir, upload, () => {});
+                return true;
+            } catch (err) {
+                Components.toast(I18n.t("Save failed: {0}", { 0: I18n.error(err.message) }), 'error');
+                return false;
+            }
+        }
+
         const cryptoModule = window.CryptoModule;
         if (!window.CryptoSync?.requireReadyForUpload) {
             throw new Error('Encryption key sync is unavailable. Reload FreeDrive and sign in again.');
@@ -4965,7 +6224,22 @@ const FileManager = (() => {
             onReset: null,
         };
 
-        shell.querySelector('#editor-download')?.addEventListener('click', () => downloadFile(file));
+        shell.querySelector('#editor-download')?.addEventListener('click', () => {
+            if (file?.is_mount_entry) downloadMountFile(file);
+            else downloadFile(file);
+        });
+        if (file?.is_mount_entry) {
+            // Versions and renaming do not apply to files on a shared directory.
+            shell.querySelector('#editor-version-history')?.classList.add('hidden');
+            const nameField = shell.querySelector('#editor-file-name');
+            if (nameField) nameField.setAttribute('readonly', '');
+        }
+        if (file?.is_mount_entry && !mountWriteAllowed()) {
+            // A read-only shared directory opens in the viewer, not the editor.
+            shell.querySelector('#editor-save')?.classList.add('hidden');
+            const roStatus = shell.querySelector('#editor-save-status');
+            if (roStatus) roStatus.textContent = I18n.t("只读");
+        }
         shell.querySelector('#editor-close')?.addEventListener('click', closeEditor);
         shell.querySelector('#editor-close-icon')?.addEventListener('click', closeEditor);
         shell.querySelector('#editor-version-history')?.addEventListener('click', () => openVersionHistory(file));
@@ -5061,6 +6335,12 @@ const FileManager = (() => {
 
     function setEditorSaved(saved) {
         if (!editorState) return;
+        // Read-only shared files open as a viewer, so there is nothing to save
+        // and no unsaved-changes prompt when they close.
+        if (editorState.file?.is_mount_entry && !mountWriteAllowed()) {
+            editorState.unsaved = false;
+            return;
+        }
         editorState.unsaved = !saved;
         const status = document.getElementById('editor-save-status');
         if (!status) return;
@@ -5589,6 +6869,281 @@ const FileManager = (() => {
         image.src = url;
     }
 
+    async function readTextFile(file) {
+        const blob = await decryptFileBlob(file);
+        return await Components.decodeText(blob);
+    }
+
+    // `.md` opens as a rendered document with a source mode.
+    async function openMarkdownViewer(file) {
+        Components.toast(I18n.t("Loading file..."), 'info');
+        let text = '';
+        try {
+            text = await readTextFile(file);
+        } catch (err) {
+            Components.toast(I18n.t("Failed to open file: ") + I18n.error(err.message), 'error');
+            return;
+        }
+        const original = text;
+        const shell = openEditorShell(file);
+        const readOnly = Boolean(file?.is_mount_entry && !mountWriteAllowed());
+
+        const wrap = document.createElement('div');
+        wrap.className = 'text-editor-wrap md-wrap';
+        wrap.innerHTML = `
+            <div class="text-toolbar md-toolbar">
+                <div class="mode-group" role="group" aria-label="${I18n.t("View")}">
+                    <button type="button" class="mode-btn active" data-md-mode="preview" aria-pressed="true">${I18n.t("Preview")}</button>
+                    <button type="button" class="mode-btn" data-md-mode="source" aria-pressed="false">${I18n.t("Source")}</button>
+                </div>
+                <span class="tool-sep" aria-hidden="true"></span>
+                <span class="md-hint">${I18n.t("Rendered Markdown")}</span>
+            </div>
+            <div class="text-editor-scroll md-scroll">
+                <article class="md-view" id="md-view"></article>
+                <div class="code-edit hidden" id="md-source-wrap">
+                    <div class="code-gutter" id="md-source-gutter" aria-hidden="true"></div>
+                    <textarea class="code-textarea" id="md-source" spellcheck="false"></textarea>
+                </div>
+            </div>
+            <div class="text-meta">
+                <span id="text-autosave">${I18n.t("Auto-save every 30s")}</span>
+                <span id="text-count"></span>
+            </div>
+        `;
+        shell.appendChild(wrap);
+
+        const view = document.getElementById('md-view');
+        const source = document.getElementById('md-source');
+        const sourceWrap = document.getElementById('md-source-wrap');
+        const gutter = document.getElementById('md-source-gutter');
+        const hint = wrap.querySelector('.md-hint');
+        let mode = 'preview';
+
+        source.value = text;
+        if (readOnly) source.setAttribute('readonly', '');
+
+        const renderView = () => { view.innerHTML = TextView.renderMarkdown(text); };
+        const renderGutter = () => {
+            const count = source.value.split('\n').length;
+            gutter.textContent = Array.from({ length: count }, (_, i) => i + 1).join('\n');
+        };
+        const setMode = (next) => {
+            mode = next === 'source' ? 'source' : 'preview';
+            wrap.querySelectorAll('[data-md-mode]').forEach((btn) => {
+                const active = btn.dataset.mdMode === mode;
+                btn.classList.toggle('active', active);
+                btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+            });
+            view.classList.toggle('hidden', mode !== 'preview');
+            sourceWrap.classList.toggle('hidden', mode !== 'source');
+            hint.textContent = mode === 'preview' ? I18n.t("Rendered Markdown") : I18n.t("Markdown source");
+            if (mode === 'preview') renderView();
+            else source.focus();
+        };
+
+        wrap.querySelectorAll('[data-md-mode]').forEach((btn) => {
+            btn.addEventListener('click', () => setMode(btn.dataset.mdMode));
+        });
+
+        source.addEventListener('input', () => {
+            text = source.value;
+            renderGutter();
+            updateWordCount(text);
+            setEditorSaved(false);
+        });
+        source.addEventListener('scroll', () => { gutter.scrollTop = source.scrollTop; });
+        source.addEventListener('keydown', (e) => {
+            if (e.key !== 'Tab' || readOnly) return;
+            e.preventDefault();
+            source.setRangeText('    ', source.selectionStart, source.selectionEnd, 'end');
+            text = source.value;
+            renderGutter();
+            setEditorSaved(false);
+        });
+
+        renderView();
+        renderGutter();
+        updateWordCount(text);
+
+        const doSave = async () => {
+            if (readOnly) return false;
+            const fileName = document.getElementById('editor-file-name').value.trim() || file.name;
+            const mimeType = file.mime_type || 'text/markdown';
+            const ok = await saveBlobToExistingFile(file, new Blob([text], { type: mimeType }), mimeType, fileName);
+            if (ok) {
+                setEditorSaved(true);
+                document.getElementById('text-autosave').textContent = I18n.t("Last saved {0}", { 0: Components.formatDate(new Date().toISOString()) });
+            }
+            return ok;
+        };
+
+        const autosaveTimer = setInterval(async () => {
+            if (!editorState?.unsaved || readOnly) return;
+            await doSave();
+        }, 30000);
+
+        editorState.onSave = async () => await doSave();
+        editorState.onReset = () => {
+            text = original;
+            source.value = original;
+            renderView();
+            renderGutter();
+            updateWordCount(text);
+            setEditorSaved(false);
+        };
+        editorState.onUndo = () => {
+            setMode('source');
+            document.execCommand('undo', false, null);
+        };
+        editorState.onRedo = () => {
+            setMode('source');
+            document.execCommand('redo', false, null);
+        };
+        editorState.cleanup = () => clearInterval(autosaveTimer);
+    }
+
+    // Source files open in a read-only code view with line numbers and
+    // syntax colours; writable files can switch to an editable text area.
+    async function openCodeViewer(file) {
+        Components.toast(I18n.t("Loading file..."), 'info');
+        let text = '';
+        try {
+            text = await readTextFile(file);
+        } catch (err) {
+            Components.toast(I18n.t("Failed to open file: ") + I18n.error(err.message), 'error');
+            return;
+        }
+        const original = text;
+        const ext = getFileExtension(file.name);
+        const shell = openEditorShell(file);
+        const readOnly = Boolean(file?.is_mount_entry && !mountWriteAllowed());
+
+        const wrap = document.createElement('div');
+        wrap.className = 'text-editor-wrap code-wrap';
+        wrap.innerHTML = `
+            <div class="text-toolbar code-toolbar">
+                <div class="mode-group" role="group" aria-label="${I18n.t("View")}">
+                    <button type="button" class="mode-btn active" data-code-mode="view" aria-pressed="true">${I18n.t("Code")}</button>
+                    <button type="button" class="mode-btn" data-code-mode="edit" aria-pressed="false"${readOnly ? ' disabled' : ''}>${I18n.t("Edit")}</button>
+                </div>
+                <span class="tool-sep" aria-hidden="true"></span>
+                <span class="code-lang">${TextView.escapeHtml(ext ? ext.toUpperCase() : I18n.t("Plain text"))}</span>
+                <span class="code-hint">${I18n.t("Lines")}: <span id="code-line-count">0</span></span>
+            </div>
+            <div class="text-editor-scroll code-scroll" id="code-scroll">
+                <div class="code-gutter" id="code-gutter" aria-hidden="true"></div>
+                <pre class="code-view"><code id="code-view"></code></pre>
+            </div>
+            <div class="code-edit hidden" id="code-edit">
+                <div class="code-gutter" id="code-edit-gutter" aria-hidden="true"></div>
+                <textarea class="code-textarea" id="code-source" spellcheck="false" wrap="off" aria-label="${I18n.t("Code")}"></textarea>
+            </div>
+            <div class="text-meta">
+                <span id="text-autosave">${I18n.t("Auto-save every 30s")}</span>
+                <span id="text-count"></span>
+            </div>
+        `;
+        shell.appendChild(wrap);
+
+        const scroll = document.getElementById('code-scroll');
+        const view = document.getElementById('code-view');
+        const gutter = document.getElementById('code-gutter');
+        const editWrap = document.getElementById('code-edit');
+        const editGutter = document.getElementById('code-edit-gutter');
+        const source = document.getElementById('code-source');
+        const lineLabel = document.getElementById('code-line-count');
+        let mode = 'view';
+
+        source.value = text;
+        if (readOnly) source.setAttribute('readonly', '');
+
+        const lineNumbers = (count) => Array.from({ length: count }, (_, i) => i + 1).join('\n');
+        const renderView = () => {
+            const lines = text.split('\n').length;
+            view.innerHTML = TextView.highlightCode(text, ext);
+            gutter.textContent = lineNumbers(lines);
+            lineLabel.textContent = String(lines);
+        };
+        const renderEditGutter = () => {
+            editGutter.textContent = lineNumbers(source.value.split('\n').length);
+        };
+        const setMode = (next) => {
+            mode = next === 'edit' && !readOnly ? 'edit' : 'view';
+            wrap.querySelectorAll('[data-code-mode]').forEach((btn) => {
+                const active = btn.dataset.codeMode === mode;
+                btn.classList.toggle('active', active);
+                btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+            });
+            scroll.classList.toggle('hidden', mode !== 'view');
+            editWrap.classList.toggle('hidden', mode !== 'edit');
+            if (mode === 'view') renderView();
+            else {
+                renderEditGutter();
+                source.focus();
+            }
+        };
+
+        wrap.querySelectorAll('[data-code-mode]').forEach((btn) => {
+            btn.addEventListener('click', () => setMode(btn.dataset.codeMode));
+        });
+
+        source.addEventListener('input', () => {
+            text = source.value;
+            renderEditGutter();
+            updateWordCount(text);
+            setEditorSaved(false);
+        });
+        source.addEventListener('scroll', () => { editGutter.scrollTop = source.scrollTop; });
+        source.addEventListener('keydown', (e) => {
+            if (e.key !== 'Tab' || readOnly) return;
+            e.preventDefault();
+            source.setRangeText('    ', source.selectionStart, source.selectionEnd, 'end');
+            text = source.value;
+            renderEditGutter();
+            setEditorSaved(false);
+        });
+
+        renderView();
+        updateWordCount(text);
+
+        const doSave = async () => {
+            if (readOnly) return false;
+            const fileName = document.getElementById('editor-file-name').value.trim() || file.name;
+            const mimeType = file.mime_type || 'text/plain';
+            const ok = await saveBlobToExistingFile(file, new Blob([text], { type: mimeType }), mimeType, fileName);
+            if (ok) {
+                setEditorSaved(true);
+                document.getElementById('text-autosave').textContent = I18n.t("Last saved {0}", { 0: Components.formatDate(new Date().toISOString()) });
+            }
+            return ok;
+        };
+
+        const autosaveTimer = setInterval(async () => {
+            if (!editorState?.unsaved || readOnly) return;
+            await doSave();
+        }, 30000);
+
+        editorState.onSave = async () => await doSave();
+        editorState.onReset = () => {
+            text = original;
+            source.value = original;
+            renderView();
+            renderEditGutter();
+            updateWordCount(text);
+            setEditorSaved(false);
+        };
+        editorState.onUndo = () => {
+            setMode('edit');
+            document.execCommand('undo', false, null);
+        };
+        editorState.onRedo = () => {
+            setMode('edit');
+            document.execCommand('redo', false, null);
+        };
+        editorState.cleanup = () => clearInterval(autosaveTimer);
+    }
+
     async function openTextEditor(file) {
         Components.toast(I18n.t("Loading file..."), 'info');
         const blob = await decryptFileBlob(file);
@@ -5596,7 +7151,9 @@ const FileManager = (() => {
         const shell = openEditorShell(file);
 
         const ext = getFileExtension(file.name);
-        const isRichText = ['md', 'html', 'htm', 'txt'].includes(ext);
+        // Plain text keeps its line breaks in the plain editor; only real
+        // markup opens as a rich document.
+        const isRichText = ['md', 'html', 'htm'].includes(ext);
 
         const wrap = document.createElement('div');
         wrap.className = `text-editor-wrap${isRichText ? ' text-editor-docs' : ' text-editor-code'}`;
@@ -5843,6 +7400,7 @@ const FileManager = (() => {
 
         const autosaveTimer = setInterval(async () => {
             if (!editorState?.unsaved) return;
+            if (file?.is_mount_entry && !mountWriteAllowed()) return;
             await doSave();
         }, 30000);
 
@@ -5908,6 +7466,171 @@ const FileManager = (() => {
         editorState.onSave = async () => true;
         editorState.onReset = () => {};
         editorState.cleanup = () => URL.revokeObjectURL(url);
+    }
+
+    // ── Office documents (Word / PowerPoint) ──
+    // Rendered in the browser by the bundled Flyfish File Viewer; the file is
+    // decrypted locally and never uploaded to a third-party service.
+    let officeViewerScriptPromise = null;
+
+    function loadOfficeViewer() {
+        if (window.FlyfishFileViewerWebFull) return Promise.resolve();
+        if (officeViewerScriptPromise) return officeViewerScriptPromise;
+        officeViewerScriptPromise = new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = '/vendor/file-viewer/flyfish-file-viewer-web-full.iife.js';
+            script.async = true;
+            script.onload = () => resolve();
+            script.onerror = () => {
+                officeViewerScriptPromise = null;
+                reject(new Error(I18n.t("Failed to load the office viewer")));
+            };
+            document.head.appendChild(script);
+        });
+        return officeViewerScriptPromise;
+    }
+
+    function isDarkTheme() {
+        let theme = '';
+        try {
+            theme = document.documentElement.getAttribute('data-fd-theme') || localStorage.getItem('fd_theeme') || '';
+        } catch { /* keep the light default */ }
+        return ['black', 'graphite', 'midnight', 'catppuccin'].includes(theme);
+    }
+
+    async function mountOfficeViewer(container, blob, name, mime) {
+        await loadOfficeViewer();
+        container.innerHTML = '';
+        const viewer = document.createElement('flyfish-file-viewer');
+        viewer.setAttribute('style', 'display:block;width:100%;height:100%;min-height:420px;');
+        viewer.setAttribute('filename', name);
+        const theme = isDarkTheme() ? 'dark' : 'light';
+        viewer.setAttribute('theme', theme);
+        viewer.setAttribute('locale', I18n.language || 'zh-CN');
+        container.appendChild(viewer);
+        viewer.options = { theme, rendererMode: 'replace', toolbar: { position: 'bottom-right' } };
+        viewer.file = new File([blob], name, { type: blob.type || mime || '' });
+        return viewer;
+    }
+
+    // Viewers are read-only: hide the editor actions that do not apply.
+    function markViewerShell(shell, status) {
+        ['editor-version-history', 'editor-undo', 'editor-redo', 'editor-reset', 'editor-save'].forEach((id) => {
+            shell.querySelector(`#${id}`)?.classList.add('hidden');
+        });
+        const statusEl = shell.querySelector('#editor-save-status');
+        if (statusEl) statusEl.textContent = status;
+        const nameField = shell.querySelector('#editor-file-name');
+        if (nameField) nameField.setAttribute('readonly', '');
+    }
+
+    async function openOfficeViewer(file) {
+        Components.toast(I18n.t("Loading file..."), 'info');
+        let blob;
+        try {
+            blob = await decryptFileBlob(file);
+        } catch (err) {
+            Components.toast(I18n.t("Failed to open file: ") + I18n.error(err.message), 'error');
+            return;
+        }
+        const shell = openEditorShell(file);
+        markViewerShell(shell, I18n.t("只读"));
+        const wrap = document.createElement('div');
+        wrap.className = 'office-wrap';
+        shell.appendChild(wrap);
+
+        editorState.onSave = async () => true;
+        editorState.onReset = () => {};
+        editorState.cleanup = () => { wrap.innerHTML = ''; };
+
+        try {
+            await mountOfficeViewer(wrap, blob, file.name, file.mime_type);
+        } catch (err) {
+            wrap.innerHTML = `<div class="archive-unsupported">${esc(I18n.error(err.message) || I18n.t("Failed to open file"))}</div>`;
+        }
+    }
+
+    // ── ZIP archives ──
+    // The archive is listed from its central directory; folders render on
+    // demand and a file is unpacked only when it is opened.
+    async function openArchiveViewer(file) {
+        Components.toast(I18n.t("Loading file..."), 'info');
+        let blob;
+        try {
+            blob = await decryptFileBlob(file);
+        } catch (err) {
+            Components.toast(I18n.t("Failed to open file: ") + I18n.error(err.message), 'error');
+            return;
+        }
+        const shell = openEditorShell(file);
+        markViewerShell(shell, I18n.t("只读"));
+        const wrap = document.createElement('div');
+        wrap.className = 'archive-shell';
+        shell.appendChild(wrap);
+
+        editorState.onSave = async () => true;
+        editorState.onReset = () => {};
+
+        if (typeof ArchiveView === 'undefined' || typeof ArchiveView.mount !== 'function') {
+            wrap.innerHTML = `<div class="archive-unsupported">${esc(I18n.t("This archive could not be read."))}</div>`;
+            editorState.cleanup = () => { wrap.innerHTML = ''; };
+            return;
+        }
+
+        const view = ArchiveView.mount(wrap, blob, {
+            fileName: file.name,
+            onPreview: previewArchiveFile,
+        });
+        editorState.cleanup = () => view.destroy();
+    }
+
+    async function previewArchiveFile(container, file) {
+        const ext = getFileExtension(file.name);
+        const blob = file;
+        const url = URL.createObjectURL(blob);
+        let cleanup = () => URL.revokeObjectURL(url);
+
+        container.innerHTML = '';
+        if (OFFICE_EXTS.has(ext)) {
+            try {
+                await mountOfficeViewer(container, blob, file.name, blob.type);
+            } catch (err) {
+                container.innerHTML = `<div class="archive-unsupported">${esc(I18n.error(err.message) || I18n.t("Failed to open file"))}</div>`;
+            }
+            return () => { container.innerHTML = ''; };
+        }
+        if (PREVIEW_IMAGE_EXTS.has(ext)) {
+            container.innerHTML = `<img class="archive-image" src="${url}" alt="${esc(file.name)}">`;
+            return () => { container.innerHTML = ''; cleanup(); };
+        }
+        if (ext === 'pdf') {
+            container.innerHTML = `<iframe class="archive-pdf" src="${url}" title="${esc(file.name)}"></iframe>`;
+            return () => { container.innerHTML = ''; cleanup(); };
+        }
+        if (PREVIEW_VIDEO_EXTS.has(ext)) {
+            container.innerHTML = `<video class="archive-media" src="${url}" controls preload="metadata"></video>`;
+            return () => { container.innerHTML = ''; cleanup(); };
+        }
+        if (PREVIEW_AUDIO_EXTS.has(ext)) {
+            container.innerHTML = `<audio class="archive-audio" src="${url}" controls preload="metadata"></audio>`;
+            return () => { container.innerHTML = ''; cleanup(); };
+        }
+        if (PREVIEW_TEXT_EXTS.has(ext) && blob.size <= 2 * 1024 * 1024) {
+            try {
+                const text = await Components.decodeText(blob);
+                if (MARKDOWN_EXTS.has(ext)) {
+                    container.innerHTML = `<article class="md-view archive-text">${TextView.renderMarkdown(text)}</article>`;
+                } else {
+                    container.innerHTML = `<pre class="code-view archive-text"><code></code></pre>`;
+                    container.querySelector('code').innerHTML = TextView.highlightCode(text, ext);
+                }
+                return () => { container.innerHTML = ''; cleanup(); };
+            } catch { /* fall through to the download hint */ }
+        }
+        container.innerHTML = `<div class="archive-unsupported">${esc(I18n.t("No preview is available for this file. Download it to open it on this device."))}</div>`;
+        cleanup();
+        cleanup = () => {};
+        return cleanup;
     }
 
     async function openVideoPlayer(file) {
@@ -6650,13 +8373,13 @@ const FileManager = (() => {
         const wrap = document.createElement('div');
         wrap.className = 'json-viewer-wrap';
         wrap.innerHTML = `
-            <div class="json-toolbar" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px;border-bottom:1px solid var(--fd-border);">
+            <div class="json-toolbar">
                 <button class="btn btn-secondary btn-sm" id="json-format">${I18n.t("Format")}</button>
                 <button class="btn btn-secondary btn-sm" id="json-minify">${I18n.t("Minify")}</button>
                 <button class="btn btn-secondary btn-sm" id="json-validate">${I18n.t("Validate")}</button>
             </div>
-            <div style="padding:10px;">
-                <textarea id="json-editor" spellcheck="false" style="width:100%;min-height:60vh;resize:vertical;background:var(--fd-bg-soft);color:var(--fd-text);border:1px solid var(--fd-border);border-radius:10px;padding:12px;font-family:'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;font-size:13px;line-height:1.45;"></textarea>
+            <div class="json-body">
+                <textarea id="json-editor" spellcheck="false"></textarea>
             </div>
         `;
         shell.appendChild(wrap);
@@ -6931,6 +8654,15 @@ const FileManager = (() => {
         if (e.key === 'Backspace' && !selectedItems.size) {
             // Go up one folder
             e.preventDefault();
+            if (isMountView() && mountPath) {
+                const parent = mountPath.split('/').slice(0, -1).join('/');
+                App.navigate(mountFolderPath(currentMount?.id || '', parent));
+                return;
+            }
+            if (isMountView()) {
+                App.navigate('/files');
+                return;
+            }
             if (currentFolderId) {
                 // Try to go to parent — reload files root
                 App.navigate('/files');
@@ -6973,7 +8705,11 @@ const FileManager = (() => {
         if (e.key === 'Enter' && selectedPrimary) {
             e.preventDefault();
             if (selectedPrimary.type === 'folder') {
-                loadFolder(selectedPrimary.data.id);
+                if (selectedPrimary.data?.is_mount || selectedPrimary.data?.is_mount_entry) {
+                    App.navigate(itemNavPath(selectedPrimary.data));
+                } else {
+                    loadFolder(selectedPrimary.data.id);
+                }
             } else {
                 // Trigger details panel or file open
                 openDetailsPanel(selectedPrimary);
@@ -7135,10 +8871,23 @@ const FileManager = (() => {
     function refresh() {
         folderStatsCache.clear();
         folderStatsPending.clear();
+        // Every route change is a fresh arrival, so the jump marker of the
+        // previous one must not swallow the flash of a link that names the
+        // same row again.
+        revaledHighligtKey = '';
         const route = window.location.pathname;
+        if (!API.isLoggedIn() && !(route === '/shared-dirs' || route.startsWith('/shared-dirs/'))) {
+            return loadPublicShares();
+        }
         if (route === '/admin' || route.startsWith('/admin/')) {
             const section = route.split('/')[2] || 'dashboard';
             return AdminPanel.load(section);
+        }
+        if (route === '/shared-dirs') return loadPublicShares();
+        if (route.startsWith('/shared-dirs/')) {
+            const mountId = decodeURIComponent(route.split('/')[2] || '');
+            const path = new URLSearchParams(window.location.search).get('path') || '';
+            return loadMountDir(mountId, path, true);
         }
         if (route === '/home') return loadHome();
         if (route === '/computers' || route.startsWith('/computers/')) {
@@ -7152,10 +8901,25 @@ const FileManager = (() => {
             App.navigate('/files', { replace: true });
             return loadFolder(null);
         }
+        if (route === '/mounts') return loadMounts();
+        if (route.startsWith('/mounts/')) {
+            const segments = route.split('/').filter(Boolean);
+            const mountId = decodeURIComponent(segments[1] || '');
+            const path = new URLSearchParams(window.location.search).get('path') || '';
+            return loadMountDir(mountId, path);
+        }
         if (route === '/offline') return loadOffline();
         if (route === '/trash') return loadTrash();
         if (route === '/activity') return loadActivity();
         if (route === '/storage') return loadStoragePage();
+        if (route === '/search') {
+            // The route carries the query, so a refresh re-runs the same sweep
+            // instead of falling back to a folder listing.
+            const q = new URLSearchParams(window.location.search).get('q') || '';
+            if (q) return quickSearch(decodeURIComponent(q));
+            App.navigate('/files', { replace: true });
+            return loadFolder(null);
+        }
         return loadFolder(currentFolderId);
     }
 
@@ -7174,6 +8938,10 @@ const FileManager = (() => {
     async function downloadSelected() {
         if (!selectedPrimary) return;
         if (selectedPrimary.type === 'file') {
+            if (selectedPrimary.data?.is_mount_entry) {
+                await downloadMountFile(selectedPrimary.data);
+                return;
+            }
             await downloadFile(selectedPrimary.data);
         } else {
             Components.toast(I18n.t("Folders cannot be downloaded directly"), 'info');
@@ -7182,6 +8950,10 @@ const FileManager = (() => {
 
     async function renameSelected() {
         if (!selectedPrimary) return;
+        if (selectedPrimary.data?.is_mount_entry) {
+            Components.toast(I18n.t("Renaming is not supported in shared drives"), 'info');
+            return;
+        }
         const newName = await Components.prompt(I18n.t("Rename"), selectedPrimary.data.name, I18n.t("New name"));
         if (!newName || newName === selectedPrimary.data.name) return;
         try {
@@ -7210,12 +8982,18 @@ const FileManager = (() => {
         createFolder,
         createQuickFile,
         loadFolder,
+        loadSearch: quickSearch,
         loadComputers,
         loadComputerFolder,
         loadHome,
         loadRecent,
         loadStarred,
         loadSharedWithMe,
+        loadMounts,
+        loadMountDir,
+        loadPublicShares,
+        isMountView,
+        mountUploadFiles,
         loadOffline,
         loadTrash,
         emptyBin,
@@ -7235,6 +9013,7 @@ const FileManager = (() => {
         bulkRestore,
         showLargestFiles,
         hideDetailsPanel,
+        deselectAll: clearSelection,
         shareSelectedItem,
         downloadSelected,
         renameSelected,
@@ -7251,5 +9030,8 @@ const FileManager = (() => {
         afterUpload,
         updateStorageInfo,
         openFileById,
+        getViewerRules: loadViewerRules,
+        saveViewerRules,
+        viewerSchemes: VIEWER_SCHEMES,
     };
 })();

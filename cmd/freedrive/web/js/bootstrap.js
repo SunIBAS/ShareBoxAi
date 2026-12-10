@@ -3,7 +3,7 @@
 // before the handlers attach cannot send form fields to the page URL as a GET query.
 document.addEventListener('submit', (event) => event.preventDefault(), true);
 
-const APP_SCRIPTS = ['crypto', 'crypto_sync', 'api', 'components', 'auth', 'upload', 'filemanager', 'sidebar-tree', 'admin_panel', 'app'];
+const APP_SCRIPTS = ['crypto', 'crypto_sync', 'api', 'components', 'text-view', 'archive-view', 'auth', 'upload', 'filemanager', 'admin_panel', 'app'];
 
 // Download application scripts while the language request is in flight.
 for (const name of APP_SCRIPTS) {

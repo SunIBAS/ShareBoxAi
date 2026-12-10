@@ -171,6 +171,20 @@ func (r *UserRepo) GetByEmail(ctx context.Context, email string) (*domain.User, 
 	return user, nil
 }
 
+func (r *UserRepo) GetByUsername(ctx context.Context, username string) (*domain.User, error) {
+	row := r.reader.QueryRowContext(ctx,
+		`SELECT `+userColumns+` FROM users WHERE username = ? COLLATE NOCASE`, username,
+	)
+	user, err := scanUser(row)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get user by username: %w", err)
+	}
+	return user, nil
+}
+
 func (r *UserRepo) Update(ctx context.Context, user *domain.User) error {
 	user.UpdatedAt = time.Now()
 	suspended := 0
@@ -345,24 +359,27 @@ func (r *UserRepo) CreateInvite(ctx context.Context, invite *domain.InviteLink) 
 	invite.CreatedAt = time.Now()
 
 	_, err := r.writer.ExecContext(ctx,
-		`INSERT INTO invite_links (id, code, created_by, email, role, quota_bytes, max_uses, used_count, expires_at, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO invite_links (id, code, created_by, email, role, quota_bytes, max_uses, used_count, expires_at, created_at, group_id)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		invite.ID, invite.Code, invite.CreatedBy, invite.Email, invite.Role, invite.QuotaBytes,
 		invite.MaxUses, invite.UsedCount, invite.ExpiresAt, invite.CreatedAt,
+		nullIfEmpty(invite.GroupID),
 	)
 	return err
 }
 
 func (r *UserRepo) GetInviteByCode(ctx context.Context, code string) (*domain.InviteLink, error) {
 	inv := &domain.InviteLink{}
+	groupID := sql.NullString{}
 	err := r.reader.QueryRowContext(ctx,
-		`SELECT id, code, created_by, email, role, quota_bytes, max_uses, used_count, expires_at, created_at
+		`SELECT id, code, created_by, email, role, quota_bytes, max_uses, used_count, expires_at, created_at, group_id
 		 FROM invite_links WHERE code = ?`, code,
 	).Scan(&inv.ID, &inv.Code, &inv.CreatedBy, &inv.Email, &inv.Role, &inv.QuotaBytes,
-		&inv.MaxUses, &inv.UsedCount, &inv.ExpiresAt, &inv.CreatedAt)
+		&inv.MaxUses, &inv.UsedCount, &inv.ExpiresAt, &inv.CreatedAt, &groupID)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
+	inv.GroupID = groupID.String
 	return inv, err
 }
 
@@ -374,7 +391,7 @@ func (r *UserRepo) IncrementInviteUsage(ctx context.Context, id string) error {
 
 func (r *UserRepo) ListInvites(ctx context.Context) ([]domain.InviteLink, error) {
 	rows, err := r.reader.QueryContext(ctx,
-		`SELECT id, code, created_by, email, role, quota_bytes, max_uses, used_count, expires_at, created_at
+		`SELECT id, code, created_by, email, role, quota_bytes, max_uses, used_count, expires_at, created_at, group_id
 		 FROM invite_links ORDER BY created_at DESC`)
 	if err != nil {
 		return nil, err
@@ -384,10 +401,12 @@ func (r *UserRepo) ListInvites(ctx context.Context) ([]domain.InviteLink, error)
 	var invites []domain.InviteLink
 	for rows.Next() {
 		var inv domain.InviteLink
+		groupID := sql.NullString{}
 		if err := rows.Scan(&inv.ID, &inv.Code, &inv.CreatedBy, &inv.Email, &inv.Role, &inv.QuotaBytes,
-			&inv.MaxUses, &inv.UsedCount, &inv.ExpiresAt, &inv.CreatedAt); err != nil {
+			&inv.MaxUses, &inv.UsedCount, &inv.ExpiresAt, &inv.CreatedAt, &groupID); err != nil {
 			return nil, err
 		}
+		inv.GroupID = groupID.String
 		invites = append(invites, inv)
 	}
 	return invites, nil

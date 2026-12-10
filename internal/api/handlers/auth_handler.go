@@ -105,6 +105,8 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		switch err {
 		case service.ErrUserExists:
 			writeError(w, "user with this email already exists", http.StatusConflict)
+		case service.ErrUsernameTaken:
+			writeError(w, "user with this username already exists", http.StatusConflict)
 		case service.ErrInvalidInvite:
 			writeError(w, "invalid or expired invite code", http.StatusBadRequest)
 		case service.ErrInviteEmailMismatch:
@@ -129,27 +131,38 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		Email    string `json:"email"`
-		Password string `json:"password"`
+		Email      string `json:"email"`
+		Username   string `json:"username"`
+		Identifier string `json:"identifier"`
+		Password   string `json:"password"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, "invalid request body", http.StatusBadRequest)
 		return
 	}
 
-	if req.Email == "" || req.Password == "" {
-		writeError(w, "email and password are required", http.StatusBadRequest)
+	// The sign-in form accepts either the account email or the username. The
+	// "email" field stays the primary carrier for compatibility with older
+	// clients; "username"/"identifier" are honored when "email" is empty.
+	ident := strings.TrimSpace(req.Email)
+	if ident == "" {
+		ident = strings.TrimSpace(req.Username)
+	}
+	if ident == "" {
+		ident = strings.TrimSpace(req.Identifier)
+	}
+	if ident == "" || req.Password == "" {
+		writeError(w, "email or username and password are required", http.StatusBadRequest)
 		return
 	}
 
-	email := strings.ToLower(strings.TrimSpace(req.Email))
-	user, err := h.authService.VerifyCredentials(r.Context(), email, req.Password)
+	user, err := h.authService.VerifyCredentials(r.Context(), ident, req.Password)
 	if err != nil {
 		if err == service.ErrInvalidCredentials {
-			if existing, _ := h.userRepo.GetByEmail(r.Context(), email); existing != nil {
+			if existing, _ := h.authService.FindUserByLoginIdent(r.Context(), ident); existing != nil {
 				h.logAuthActivity(r, existing, domain.ActionFailedLogin)
 			}
-			writeError(w, "invalid email or password", http.StatusUnauthorized)
+			writeError(w, "invalid email, username or password", http.StatusUnauthorized)
 		} else if err == service.ErrAccountSuspended {
 			writeError(w, "account suspended", http.StatusForbidden)
 		} else {

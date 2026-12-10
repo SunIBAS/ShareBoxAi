@@ -40,6 +40,7 @@ func runMigrations(db *sql.DB) error {
 		{17, migrationV17},
 		{18, migrationV18},
 		{19, migrationV19},
+		{20, migrationV20},
 	}
 
 	for _, m := range migrations {
@@ -505,4 +506,11 @@ ALTER TABLE users ADD COLUMN extra_permissions TEXT NOT NULL DEFAULT '[]';
 
 UPDATE users SET group_id = 'default-group' WHERE group_id IS NULL;
 CREATE INDEX IF NOT EXISTS idx_users_group ON users(group_id);
+`
+
+// migrationV20 lets an invite link carry the user group the invited account
+// joins on registration, so "create user" can be driven purely by a group.
+const migrationV20 = `
+ALTER TABLE invite_links ADD COLUMN group_id TEXT;
+CREATE INDEX IF NOT EXISTS idx_invite_links_group ON invite_links(group_id);
 `

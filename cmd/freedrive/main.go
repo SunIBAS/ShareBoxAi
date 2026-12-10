@@ -108,6 +108,9 @@ func main() {
 	defer cancel()
 	fileService.StartTrashPurge(ctx)
 	adminsettings.StartBackupScheduler(ctx)
+	// Shared directories are plain host folders, so their contents are indexed
+	// on a timer and refresh after writes through the mount API.
+	publicshare.StartIndex(ctx)
 
 	router := api.NewRouter(
 		webFS,

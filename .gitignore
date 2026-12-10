@@ -17,6 +17,7 @@ cmd/freedrive/data/
 /freedrive.json.tmp
 
 # Build outputs
+/release/
 /freedrive
 /freedrive.exe
 /freedrive.new.exe
@@ -24,6 +25,9 @@ cmd/freedrive/data/
 bin/
 dist/
 build/
+# The bundled PPT renderer ships inside a dist/ folder and must be committed.
+!cmd/freedrive/web/vendor/file-viewer/vendor/ppt/dist/
+!cmd/freedrive/web/vendor/file-viewer/vendor/ppt/dist/**
 *.exe
 *.exe~
 *.out
@@ -31,6 +35,15 @@ build/
 
 # Agent/tool state
 .freebuff/
+.memsearch/
+.mimocode/
+.cloud-attachments/
+
+# Local scratch (test scripts, sample files, screenshots)
+.tmp/
+
+# Local secrets that *.key does not catch
+/key.txt
 
 # Desktop client (Tauri)
 desktop/node_modules/

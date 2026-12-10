@@ -30,10 +30,10 @@ var zhCN = map[string]string{
 	// Invites
 	"You're invited to FreeDrive":    "邀请你加入 FreeDrive",
 	"FreeDrive Invite Link (Resent)": "FreeDrive 邀请链接（重新发送）",
-	"Hello %s,\n\nYou've been invited to join FreeDrive.\n\nInvite link:\n%s\n\nSign in email (required): %s\nRole: %s\nQuota: %.1f GB\n":      "%s，你好：\n\n你已受邀加入 FreeDrive。\n\n邀请链接：\n%s\n\n登录邮箱（必填）：%s\n角色：%s\n存储配额：%.1f GB\n",
-	"Hello %s,\n\nYour FreeDrive invite link has been resent.\n\nInvite link:\n%s\n\nSign in email (required): %s\nRole: %s\nQuota: %.1f GB\n": "%s，你好：\n\n你的 FreeDrive 邀请链接已重新发送。\n\n邀请链接：\n%s\n\n登录邮箱（必填）：%s\n角色：%s\n存储配额：%.1f GB\n",
+	"Hello %s,\n\nYou've been invited to join FreeDrive.\n\nInvite link:\n%s\n\nEmail (required): %s\nUser group: %s\nQuota: %.1f GB\n":      "%s，你好：\n\n你已受邀加入 FreeDrive。\n\n邀请链接：\n%s\n\n邮箱（必填）：%s\n用户组：%s\n存储配额：%.1f GB\n",
+	"Hello %s,\n\nYour FreeDrive invite link has been resent.\n\nInvite link:\n%s\n\nEmail (required): %s\nUser group: %s\nQuota: %.1f GB\n": "%s，你好：\n\n你的 FreeDrive 邀请链接已重新发送。\n\n邀请链接：\n%s\n\n邮箱（必填）：%s\n用户组：%s\n存储配额：%.1f GB\n",
 	"\nMessage from admin:\n%s\n": "\n管理员留言：\n%s\n",
-	"\nUse the email address above when creating your account and when signing in.\nIf the link does not open automatically, copy and paste it into your browser.\n": "\n创建账号和登录时请使用上面的邮箱地址。\n如果链接无法自动打开，请将其复制并粘贴到浏览器中。\n",
+	"\nUse the email address above when creating your account and when signing in.\nIf the link does not open automatically, copy and paste it into your browser.\n": "\n创建账号时请使用上面的邮箱地址；登录时邮箱或用户名都可以。\n如果链接无法自动打开，请将其复制并粘贴到浏览器中。\n",
 
 	// Password reset
 	"FreeDrive Password Reset": "FreeDrive 密码重置",

@@ -828,6 +828,60 @@
 }
 
 /* =====================================================
+   37b. JUMP TARGET — the row a link came here to show
+   =====================================================
+   Opening a folder from a search hit would otherwise leave the user staring
+   at a list with no clue which item the search meant, and a shared link has
+   to answar the same question for whoever opens it. The static declaration is
+   the marker that survives; the keyframes only pulse on top of it, and no
+   animation-fill-mode is asked for, so the pulse ends on the calm look instead
+   of freezing the loud frame. */
+/* The pulse must not be !important: a declaration marked !important inside a
+   @keyframes block is ignored, which left the marker looking completely static.
+   The animation below is !important for the opposite reason — it has to beat the
+   staggered entrance (and its --fd-i delay) that every row already carries. */
+@keyframes fd-jump-flash {
+  0%   { background-color: #fde9a8; box-shadow: 0 0 0 3px #f0b429; }
+  50%  { background-color: #fff8e2; box-shadow: 0 0 0 7px rgba(240,180,41,.45); }
+  100% { background-color: #fde9a8; box-shadow: 0 0 0 3px #f0b429; }
+}
+
+.file-row.is-jump-target,
+.file-card.is-jump-target {
+  position: relative;
+  z-index: 2;
+  border-radius: 8px;
+  animation: fd-jump-flash 700ms var(--md-easing-standard) 0ms 3 !important;
+}
+
+/* The calm frame the pulse ends on, so the item stays findable afterwards. */
+.file-row.is-jump-target {
+  background-color: #fde9a8;
+  box-shadow: 0 0 0 3px #f0b429;
+}
+
+/* Hover and selection paint with !important, so the marker has to answer in
+   kind or it would disappear under the pointer. */
+.file-row.is-jump-target:hover,
+.file-row.is-jump-target.selected {
+  background-color: #fde9a8 !important;
+}
+
+/* A card marks its frame instead of its whole body, so the thumnail of a
+   photo is not washed out by the tint. */
+@keyframes fd-jump-ring {
+  0%   { border-color: #f0b429; box-shadow: 0 0 0 3px #f0b429; }
+  50%  { border-color: #f6d489; box-shadow: 0 0 0 7px rgba(240,180,41,.4); }
+  100% { border-color: #f0b429; box-shadow: 0 0 0 3px #f0b429; }
+}
+
+.file-card.is-jump-target {
+  border-color: #f0b429;
+  box-shadow: 0 0 0 3px #f0b429;
+  animation: fd-jump-ring 700ms var(--md-easing-standard) 0ms 3 !important;
+}
+
+/* =====================================================
    38. ACTIVITY LOG ITEMS
    ===================================================== */
 .activity-item {

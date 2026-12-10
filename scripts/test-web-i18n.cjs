@@ -125,7 +125,7 @@ test('bootstrap loads the original application scripts after language resolution
         },
     });
     const completed = vm.runInContext(fs.readFileSync(path.join(web, 'js/bootstrap.js'), 'utf8'), context);
-    const scripts = ['crypto', 'crypto_sync', 'api', 'components', 'auth', 'upload', 'filemanager', 'sidebar-tree', 'admin_panel', 'app'];
+    const scripts = ['crypto', 'crypto_sync', 'api', 'components', 'text-view', 'archive-view', 'auth', 'upload', 'filemanager', 'admin_panel', 'app'];
     // Downloads start before language resolution; nothing executes yet.
     assert.deepEqual(events, scripts.map(name => `preload /js/${name}.js`));
     events.length = 0;

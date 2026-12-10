@@ -45,9 +45,16 @@ const API = (() => {
             if (refreshToken) await tryRefresh();
         }, 23 * 60 * 60 * 1000);
     }
-    // Also try to refresh immediately on page load if we have a refresh token
+    // A stale refresh token (revoked from another device, session expired) used
+    // to be retried on every page load, and each rejected attempt paints a 401
+    // into the console while the still-valid access token keeps the app working.
+    // With an access token in hand the first request that needs a refresh asks
+    // for one, so the boot refresh only runs when there is nothing to use.
     if (refreshToken) {
-        setTimeout(() => tryRefresh().then(ok => { if (ok) startAutoRefresh(); }), 2000);
+        startAutoRefresh();
+        if (!accessToken) {
+            setTimeout(() => tryRefresh().then(ok => { if (ok) startAutoRefresh(); }), 2000);
+        }
     }
 
     function clearAuth() {
@@ -80,6 +87,13 @@ const API = (() => {
         return id;
     }
 
+    // Shared host directories are the only surface a visitor may read without a
+    // token, so those calls fall back to the public routes when nobody signed in.
+    function mountBase(path) {
+        if (accessToken || !String(path).startsWith('/mounts')) return BASE;
+        return '/api/v1/public';
+    }
+
     async function request(method, path, body = null, isRetry = false, rlRetries = 2) {
         const headers = {};
         if (!(body instanceof FormData)) {
@@ -97,7 +111,7 @@ const API = (() => {
 
         let res;
         try {
-            res = await fetch(BASE + path, opts);
+            res = await fetch(mountBase(path) + path, opts);
         } catch (err) {
             const raw = String(err?.message || '').toLowerCase();
             if (raw.includes('failed to fetch') || raw.includes('networkerror') || raw.includes('load failed') || !raw) {
@@ -153,7 +167,7 @@ const API = (() => {
     function uploadXHR(path, formData, onProgress) {
         return new Promise((resolve, reject) => {
             const xhr = new XMLHttpRequest();
-            xhr.open('POST', BASE + path);
+            xhr.open('POST', mountBase(path) + path);
             if (accessToken) xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`);
             xhr.setRequestHeader('X-Device-ID', getDeviceID());
 
@@ -482,6 +496,8 @@ const API = (() => {
         systemConfig: () => request('GET', '/admin/system/config'),
         saveSystemConfig: (data) => request('POST', '/admin/system/config', data),
         restartServer: () => request('POST', '/admin/system/restart'),
+        configSnapshot: () => request('GET', '/admin/config/snapshot'),
+        applyConfig: (data) => request('POST', '/admin/config/apply', data),
     };
 
     const activity = {
@@ -499,6 +515,50 @@ const API = (() => {
             const qs = q.toString();
             return request('GET', `/search${qs ? `?${qs}` : ''}`);
         },
+    };
+
+    // Shared host directories. These are plain files on the server, so they do
+    // not use the per-file encryption used by /files.
+    async function mountDownloadBlob(mountId, path) {
+        if (!accessToken) {
+            const res = await fetch(`/api/v1/public/mounts/${encodeURIComponent(mountId)}/download?path=${encodeURIComponent(path)}`);
+            if (!res.ok) throw new Error('Download failed');
+            const blob = await res.blob();
+            return { blob, mime: res.headers.get('Content-Type') || blob.type };
+        }
+        const ticket = await request('POST', `/mounts/${encodeURIComponent(mountId)}/ticket`, { path });
+        const res = await fetch(`${BASE}/shared/download?ticket=${encodeURIComponent(ticket.ticket)}`);
+        if (!res.ok) throw new Error('Download failed');
+        const blob = await res.blob();
+        return { blob, mime: res.headers.get('Content-Type') || blob.type };
+    }
+
+    function mountUpload(mountId, dirPath, file, onProgress) {
+        const form = new FormData();
+        form.append('file', file, file.name);
+        const query = `?path=${encodeURIComponent(dirPath || '')}&overwrite=1`;
+        return uploadXHR(`/mounts/${encodeURIComponent(mountId)}/upload${query}`, form, onProgress);
+    }
+
+    // Shared directories are indexed on the server. Visitors may read public
+    // ones without a token, so the route follows the signed-in state.
+    function mountSearch(query, type = '', limit = 50) {
+        const params = new URLSearchParams();
+        if (query) params.set('q', query);
+        if (type) params.set('type', type);
+        params.set('limit', String(limit));
+        const prefix = accessToken ? '/search' : '/public/search';
+        return request('GET', `${prefix}/mounts?${params.toString()}`);
+    }
+
+    const mounts = {
+        list: () => request('GET', '/mounts'),
+        search: mountSearch,
+        listDir: (id, path = '') => request('GET', `/mounts/${encodeURIComponent(id)}/list?path=${encodeURIComponent(path)}`),
+        upload: mountUpload,
+        mkdir: (id, path, name) => request('POST', `/mounts/${encodeURIComponent(id)}/mkdir`, { path, name }),
+        remove: (id, path) => request('POST', `/mounts/${encodeURIComponent(id)}/delete`, { path }),
+        downloadBlob: mountDownloadBlob,
     };
 
     const approvals = {
@@ -529,6 +589,7 @@ const API = (() => {
         computers,
         trash,
         shares,
+        mounts,
         comments,
         can,
         admin,

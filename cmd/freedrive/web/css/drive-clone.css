@@ -142,36 +142,12 @@ body {
 
 .app:not(.admin-mode) .nav-drive-link {
   height: 40px !important;
-  padding: 0 16px 0 4px !important;
+  padding: 0 16px 0 24px !important;
   background: transparent !important;
 }
 
 .app:not(.admin-mode) .nav-drive-row:has(.nav-drive-link.active) .nav-drive-link {
   color: #001d35 !important;
-}
-
-.app:not(.admin-mode) .nav-tree-folder .nav-tree-chevron {
-  margin-left: 0;
-}
-
-.app:not(.admin-mode) .nav-tree-folder {
-  border-radius: 999px !important;
-  min-height: 34px !important;
-}
-
-.app:not(.admin-mode) .nav-tree-folder:hover {
-  background: #eceff3 !important;
-}
-
-.app:not(.admin-mode) .nav-tree-folder.active {
-  background: #c2e7ff !important;
-  color: #001d35 !important;
-}
-
-.app:not(.admin-mode) .nav-tree-folder-link {
-  font-family: "Roboto", Arial, sans-serif !important;
-  font-size: 13px !important;
-  height: 34px !important;
 }
 
 .app:not(.admin-mode) .admin-nav-item {
@@ -1009,22 +985,6 @@ body {
 
 .app:not(.admin-mode) .selection-bar.hidden {
   display: none !important;
-}
-
-.app:not(.admin-mode).reserve-toolbar-slot .toolbar-slot {
-  min-height: 48px;
-  flex-shrink: 0;
-}
-
-.app:not(.admin-mode).reserve-toolbar-slot .selection-bar.hidden {
-  display: flex !important;
-  visibility: hidden !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
-  height: 48px !important;
-  border-bottom-color: transparent !important;
-  background: transparent !important;
-  transform: none !important;
 }
 
 .app:not(.admin-mode) .topbar-actions .btn-icon {
@@ -2297,6 +2257,46 @@ body {
 }
 
 .app:not(.admin-mode) .gd-sr-footer a:hover {
+  text-decoration: underline;
+}
+.app:not(.admin-mode) .gd-sr-hint {
+  font-size: 13px;
+  color: #5f6368;
+}
+/* A search result lists an item away from its folder, so the location chip
+   repaces the size column in both the grid and the list view. */
+.app:not(.admin-mode) .file-row .home-location-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  color: #5f6368 !important;
+  text-decoration: none;
+  font-size: 13px !important;
+  font-weight: 400 !important;
+  overflow: hidden;
+}
+.app:not(.admin-mode) .file-row .home-location-cell span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app:not(.admin-mode) .file-row .home-location-cell:hover {
+  text-decoration: underline;
+}
+/* The card view has no fifth column, so the containing folder of a search
+   hit takes the second line of the card meta. */
+.app:not(.admin-mode) .file-card .card-loc {
+  display: inline-block;
+  max-width: 100%;
+  color: #5f6368 !important;
+  text-decoration: none;
+  font-size: 12px !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app:not(.admin-mode) .file-card .card-loc:hover {
   text-decoration: underline;
 }
 

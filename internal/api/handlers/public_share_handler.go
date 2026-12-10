@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"mime"
 	"net/http"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -146,22 +148,64 @@ func publicShareError(w http.ResponseWriter, err error) {
 }
 
 type mountView struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	Mode       string `json:"mode"`
-	ReadOnly   bool   `json:"read_only"`
-	Visibility string `json:"visibility"`
-	Public     bool   `json:"public"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Mode     string `json:"mode"`
+	ReadOnly bool   `json:"read_only"`
+	// CanWrite is computed per request: administrators always may write an rw
+	// mount, a restricted mount only for its write users and write groups.
+	CanWrite bool `json:"can_write"`
+	// CanCreate allows uploads and folder creation, which a CreateGroups or
+	// CreateUsers entry grants without a full write (deletes stay forbidden).
+	CanCreate       bool   `json:"can_create"`
+	CreateLevel     string `json:"create_level"`
+	WriteLevel      string `json:"write_level"`
+	WriteRestricted bool   `json:"write_restricted"`
+	Visibility      string `json:"visibility"`
+	Public          bool   `json:"public"`
 }
 
-func viewOf(m publicshare.Mount) mountView {
+// canWrite reports whether the current request's account may deletes the mount.
+// The per-directory setting is authoritative: "who may delete" is chosen in the
+// mount editor, so a general mount.write capability in the account's group no
+// longer overrides a narrower (or none) choice, and a named account may delete
+// even when its group lacks the capability. Administrators always pass.
+func (h *PublicShareHandler) canWrite(r *http.Request, m publicshare.Mount) bool {
+	if m.ReadOnly() {
+		return false
+	}
+	isAdmin := middleware.GetUserRole(r.Context()) == domain.RoleAdmin
+	userID := middleware.GetUserID(r.Context())
+	groupID := middleware.GetGroupID(r.Context())
+	return m.CanWrite(isAdmin, userID == "", userID, groupID)
+}
+
+// canCreate reports whether the current request's account may upload or create
+// folders. Uploads sit on top of the delete right, so a delete grantee always
+// may upload, and the same per-directory level decides the rest.
+func (h *PublicShareHandler) canCreate(r *http.Request, m publicshare.Mount) bool {
+	if m.ReadOnly() {
+		return false
+	}
+	isAdmin := middleware.GetUserRole(r.Context()) == domain.RoleAdmin
+	userID := middleware.GetUserID(r.Context())
+	groupID := middleware.GetGroupID(r.Context())
+	return m.CanCreate(isAdmin, userID == "", userID, groupID)
+}
+
+func (h *PublicShareHandler) viewOf(r *http.Request, m publicshare.Mount) mountView {
 	return mountView{
-		ID:         m.ID,
-		Name:       m.Name,
-		Mode:       m.Mode,
-		ReadOnly:   m.ReadOnly(),
-		Visibility: m.EffectiveVisibility(),
-		Public:     m.IsPublic(),
+		ID:              m.ID,
+		Name:            m.Name,
+		Mode:            m.Mode,
+		ReadOnly:        m.ReadOnly(),
+		CanWrite:        h.canWrite(r, m),
+		CanCreate:       h.canCreate(r, m),
+		CreateLevel:     m.CreateAccessLevel(),
+		WriteLevel:      m.WriteAccessLevel(),
+		WriteRestricted: m.WriteRestricted(),
+		Visibility:      m.EffectiveVisibility(),
+		Public:          m.IsPublic(),
 	}
 }
 
@@ -170,10 +214,70 @@ func (h *PublicShareHandler) Mounts(w http.ResponseWriter, r *http.Request) {
 	mounts := h.visibleMounts(r)
 	items := make([]mountView, 0, len(mounts))
 	for _, m := range mounts {
-		items = append(items, viewOf(m))
+		items = append(items, h.viewOf(r, m))
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
 	writeJSON(w, http.StatusOK, map[string]interface{}{"mounts": items})
+}
+
+type mountSearchView struct {
+	MountID   string `json:"mount_id"`
+	MountName string `json:"mount_name"`
+	Path      string `json:"path"`
+	Name      string `json:"name"`
+	IsDir     bool   `json:"is_dir"`
+	Size      int64  `json:"size"`
+	Modified  string `json:"modified"`
+	MimeType  string `json:"mime_type"`
+}
+
+// SearchMounts handles GET /api/v1/search/mounts and
+// GET /api/v1/public/search/mounts. Shared directories live on disk instead of
+// the drive database, so the regular search cannot see them; this endpoint
+// serves them from the scheduled mount index, filtered by the same visibility
+// rules as browsing.
+func (h *PublicShareHandler) SearchMounts(w http.ResponseWriter, r *http.Request) {
+	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	fileType := strings.TrimSpace(r.URL.Query().Get("type"))
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	if limit <= 0 {
+		limit = publicshare.DefaultSearchLimit
+	}
+
+	userID := middleware.GetUserID(r.Context())
+	isAdmin := middleware.GetUserRole(r.Context()) == domain.RoleAdmin
+	if h.scope == ScopeVisitor {
+		userID = ""
+		isAdmin = false
+	}
+
+	entries := publicshare.Search(userID, isAdmin, query, fileType, limit)
+	results := make([]mountSearchView, 0, len(entries))
+	for _, entry := range entries {
+		mimeType := ""
+		if entry.IsDir {
+			mimeType = "folder"
+		} else {
+			mimeType = mime.TypeByExtension(strings.ToLower(filepath.Ext(entry.Name)))
+		}
+		results = append(results, mountSearchView{
+			MountID:   entry.MountID,
+			MountName: entry.MountName,
+			Path:      entry.Path,
+			Name:      entry.Name,
+			IsDir:     entry.IsDir,
+			Size:      entry.Size,
+			Modified:  entry.Modified.UTC().Format(time.RFC3339),
+			MimeType:  mimeType,
+		})
+	}
+
+	w.Header().Set("Cache-Control", "private, no-store")
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"results": results,
+		"total":   len(results),
+		"query":   query,
+	})
 }
 
 // List handles GET .../mounts/{id}/list?path=.
@@ -190,7 +294,7 @@ func (h *PublicShareHandler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"mount":   viewOf(mount),
+		"mount":   h.viewOf(r, mount),
 		"path":    rel,
 		"entries": entries,
 	})
@@ -314,8 +418,8 @@ func (h *PublicShareHandler) Upload(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "共享目录不存在", http.StatusNotFound)
 		return
 	}
-	if mount.ReadOnly() {
-		writeError(w, "该共享目录只读，无法上传", http.StatusForbidden)
+	if !h.canCreate(r, mount) {
+		writeError(w, "该共享目录没有写入权限", http.StatusForbidden)
 		return
 	}
 
@@ -344,6 +448,7 @@ func (h *PublicShareHandler) Upload(w http.ResponseWriter, r *http.Request) {
 		publicShareError(w, err)
 		return
 	}
+	publicshare.InvalidateMount(mount.ID)
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]interface{}{"status": "ok", "name": name, "size": written})
 }
@@ -360,8 +465,8 @@ func (h *PublicShareHandler) Mkdir(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "共享目录不存在", http.StatusNotFound)
 		return
 	}
-	if mount.ReadOnly() {
-		writeError(w, "该共享目录只读，无法新建文件夹", http.StatusForbidden)
+	if !h.canCreate(r, mount) {
+		writeError(w, "该共享目录没有写入权限", http.StatusForbidden)
 		return
 	}
 	var req mountPathRequest
@@ -373,6 +478,7 @@ func (h *PublicShareHandler) Mkdir(w http.ResponseWriter, r *http.Request) {
 		publicShareError(w, err)
 		return
 	}
+	publicshare.InvalidateMount(mount.ID)
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
@@ -384,8 +490,8 @@ func (h *PublicShareHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "共享目录不存在", http.StatusNotFound)
 		return
 	}
-	if mount.ReadOnly() {
-		writeError(w, "该共享目录只读，无法删除", http.StatusForbidden)
+	if !h.canWrite(r, mount) {
+		writeError(w, "该共享目录没有写入权限", http.StatusForbidden)
 		return
 	}
 	var req mountPathRequest
@@ -401,6 +507,7 @@ func (h *PublicShareHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		publicShareError(w, err)
 		return
 	}
+	publicshare.InvalidateMount(mount.ID)
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }

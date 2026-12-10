@@ -51,30 +51,116 @@ svg {
 }
 .auth-container {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(420px, 1fr);
-  gap: 72px;
-  width: min(1040px, 100%);
-  min-height: 384px;
-  padding: 48px 48px 40px;
-  border: 0;
-  border-radius: 28px;
-  background: #fff;
-  box-shadow: none;
+  grid-template-columns: minmax(320px, 420px) minmax(420px, 1fr);
+  gap: 24px;
+  width: min(1120px, 100%);
+  align-items: stretch;
   transition: min-height 180ms ease;
 }
-.auth-brand-panel,
+.auth-share-panel,
 .auth-action-panel {
   min-width: 0;
+  border-radius: 28px;
 }
-.auth-brand-panel {
+.auth-share-panel {
+  position: relative;
+  overflow: hidden;
   display: flex;
+  flex-direction: column;
   align-items: flex-start;
+  padding: 44px 40px 40px;
+  color: #fff;
+  background: linear-gradient(150deg, #0b57d0 0%, #1a73e8 52%, #4f93f7 100%);
+  box-shadow: 0 18px 48px rgba(11, 87, 208, .28);
+}
+.auth-share-panel::before,
+.auth-share-panel::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .12);
+  pointer-events: none;
+}
+.auth-share-panel::before { width: 260px; height: 260px; right: -110px; top: -120px; }
+.auth-share-panel::after { width: 180px; height: 180px; left: -70px; bottom: -90px; background: rgba(255, 255, 255, .08); }
+.auth-share-icon {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 68px;
+  height: 68px;
+  margin-bottom: 28px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, .18);
+}
+.auth-share-icon .material-icons-outlined { font-size: 38px; }
+.auth-share-eyebrow {
+  position: relative;
+  margin: 0 0 8px;
+  color: rgba(255, 255, 255, .82);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+.auth-share-title {
+  position: relative;
+  margin: 0 0 12px;
+  font-family: 'Google Sans', 'Roboto', Arial, sans-serif;
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: -.5px;
+}
+.auth-share-copy {
+  position: relative;
+  max-width: 30ch;
+  margin: 0 0 28px;
+  color: rgba(255, 255, 255, .88);
+  font-size: 15px;
+  line-height: 1.6;
+}
+.auth-share-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  height: 56px;
+  margin-top: auto;
+  padding: 0 22px;
+  border-radius: 28px;
+  background: #fff;
+  color: #0b57d0;
+  font-family: 'Google Sans', 'Roboto', Arial, sans-serif;
+  font-size: 17px;
+  font-weight: 500;
+  text-decoration: none;
+  box-shadow: 0 4px 16px rgba(6, 44, 110, .22);
+  transition: transform .15s ease, box-shadow .15s ease, background .15s ease;
+}
+.auth-share-btn:hover {
+  background: #f6f9ff;
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(6, 44, 110, .3);
+}
+.auth-share-btn .material-icons-outlined { font-size: 24px; }
+.auth-share-note {
+  position: relative;
+  margin: 16px 0 0;
+  color: rgba(255, 255, 255, .76);
+  font-size: 13px;
+  line-height: 1.5;
 }
 .auth-action-panel {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding-top: 12px;
+  padding: 44px 48px 40px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(60, 64, 67, .08), 0 12px 40px rgba(60, 64, 67, .08);
 }
 .auth-logo {
   width: 100%;
@@ -97,7 +183,7 @@ svg {
 .auth-logo svg { margin: 0; width: 42px; height: 38px; }
 .auth-logo h1 {
   font-family: 'Google Sans', 'Roboto', Arial, sans-serif;
-  font-size: 36px;
+  font-size: 30px;
   line-height: 1.22;
   font-weight: 400;
   letter-spacing: -.6px;
@@ -246,20 +332,37 @@ svg {
   .auth-screen {
     align-items: flex-start;
     padding: 16px;
-    background: #fff;
+    background: #f0f4f9;
   }
   .auth-container {
     display: block;
     width: 100%;
     min-height: 0;
-    padding: 24px 8px 32px;
-    border-radius: 0;
+    padding: 0;
+  }
+  .auth-share-panel {
+    padding: 30px 26px 26px;
+    border-radius: 22px;
+  }
+  .auth-share-icon {
+    width: 56px;
+    height: 56px;
+    margin-bottom: 20px;
+    border-radius: 16px;
+  }
+  .auth-share-icon .material-icons-outlined { font-size: 30px; }
+  .auth-share-title { font-size: 26px; }
+  .auth-share-copy { margin-bottom: 22px; }
+  .auth-share-btn { height: 52px; font-size: 16px; }
+  .auth-share-note { display: none; }
+  .auth-action-panel {
+    margin-top: 16px;
+    padding: 28px 20px 32px;
+    border-radius: 22px;
     box-shadow: none;
   }
-  .auth-brand-panel { margin-bottom: 34px; }
-  .auth-logo .logo-drive { margin-bottom: 24px; }
-  .auth-logo h1 { font-size: 32px; }
-  .auth-action-panel { padding-top: 0; }
+  .auth-logo .logo-drive { margin-bottom: 20px; }
+  .auth-logo h1 { font-size: 28px; }
   .auth-form-actions { margin-top: 20px; }
 }
 
@@ -474,7 +577,7 @@ svg {
   min-width: 0;
   height: 48px;
   margin-bottom: 0 !important;
-  padding: 0 16px 0 4px;
+  padding: 0 16px 0 24px;
   font-size: 14px;
   font-weight: 500;
   text-decoration: none;
@@ -484,67 +587,6 @@ svg {
 .nav-drive-row:has(.nav-drive-link.active) .nav-drive-link {
   color: var(--active-nav-text);
 }
-.nav-tree-chevron {
-  flex-shrink: 0;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #202124;
-  transition: transform 0.15s ease;
-}
-.nav-tree-chevron::before {
-  content: '';
-  display: block;
-  width: 0;
-  height: 0;
-  border-top: 4px solid transparent;
-  border-bottom: 4px solid transparent;
-  border-left: 5px solid currentColor;
-  margin-left: 2px;
-}
-.nav-tree-chevron.is-expanded { transform: rotate(90deg); }
-.nav-tree-chevron.is-hidden { visibility: hidden; pointer-events: none; }
-.nav-tree-children { padding-left: 20px; }
-.nav-tree-children.hidden { display: none; }
-.nav-tree-node { margin-bottom: 2px; }
-.nav-tree-folder {
-  display: flex;
-  align-items: center;
-  min-height: 36px;
-  border-radius: 0 20px 20px 0;
-  color: var(--dark-text);
-}
-.nav-tree-folder:hover { background: #f1f3f4; }
-.nav-tree-folder.active { background: var(--active-nav-bg); color: var(--active-nav-text); }
-.nav-tree-folder-link {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-  padding: 0 16px 0 4px;
-  height: 36px;
-  font-size: 14px;
-  font-weight: 500;
-  color: inherit;
-  text-decoration: none;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.nav-tree-folder-link svg {
-  width: 18px;
-  height: 18px;
-  fill: #5f6368;
-  flex-shrink: 0;
-}
-.nav-tree-folder.active .nav-tree-folder-link svg { fill: currentColor; }
 
 .nav-divider {
   height: 1px;
@@ -1779,3 +1821,101 @@ svg {
 .public-share-card p { color: #5f6368; line-height: 1.5; }
 .public-share-logo { color: #1a73e8; font: 500 20px 'Google Sans', sans-serif; }
 .public-share-card input { min-height: 48px; padding: 0 14px; border: 1px solid #dadce0; border-radius: 8px; font: inherit; }
+
+/* ---- Public shared directories ---- */
+.nav-public-item .nav-badge {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #e6f4ea;
+  color: #137333;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.mount-state-badge {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #f1f3f4;
+  color: #5f6368;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+/* A visitor who is not signed in only gets the public shared directories page. */
+#app.anonymus .sidebar-nav .nav-item:not(#nav-public-share),
+#app.anonymus #nav-drive-group,
+#app.anonymus .new-btn-wrap,
+#app.anonymus .search-wrap,
+#app.anonymus #topbar-settings,
+#app.anonymus #topbar-security,
+#app.anonymus #notifications-btn,
+#app.anonymus #topbar-profile-wrap,
+#app.anonymus .admin-nav-item,
+#app.anonymus .storage-info,
+#app.anonymus #md3-chip-bar { display: none; }
+#app.anonymus .nav-signin-item { display: flex; }
+.nav-signin-item { display: none; }
+
+/* A visitor on the shared directories page always keeps a way in: the banner
+   states the current mode and the button jumps to the sign-in screen without
+   leaving the page, so the folder the visitor was reading is kept for later. */
+#app.anonymus .public-signin-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 12px;
+  padding: 10px 16px;
+  background: #e8f0fe;
+  border-radius: 8px;
+  font-size: 14px;
+  color: #3c4043;
+  flex-wrap: wrap;
+}
+.public-signin-banner { display: none; }
+.public-signin-banner-text { flex: 1 1 240px; min-width: 0; line-height: 1.5; }
+.public-signin-banner-btn {
+  flex-shrink: 0;
+  height: 34px;
+  padding: 0 18px;
+  border: none;
+  border-radius: 999px;
+  background: #1a73e8;
+  color: #fff;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.public-signin-banner-btn:hover { background: #1557b0; }
+.app.admin-mode .public-signin-banner { display: none !important; }
+
+/* ---- Selection bar: a floating pill, never part of the page flow ---- */
+#app:not(.admin-mode) .selection-bar {
+  position: fixed !important;
+  left: 50% !important;
+  bottom: 24px !important;
+  transform: translateX(-50%) !important;
+  z-index: 800 !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  height: 48px !important;
+  min-width: 300px;
+  max-width: calc(100vw - 32px) !important;
+  padding: 0 6px 0 18px !important;
+  margin: 0 !important;
+  background: #202124 !important;
+  color: #fff !important;
+  border: none !important;
+  border-radius: 999px !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .34), 0 2px 8px rgba(0, 0, 0, .22) !important;
+}
+#app:not(.admin-mode) .selection-bar.hidden { display: none !important; }
+#app:not(.admin-mode) .selection-bar #selection-count { color: #fff !important; font-size: 14px !important; }
+#app:not(.admin-mode) .selection-bar .selection-actions { display: flex !important; align-items: center !important; gap: 2px !important; margin-left: auto !important; }
+#app:not(.admin-mode) .selection-bar .selection-actions .btn-icon { color: #e8eaf0 !important; width: 36px !important; height: 36px !important; border-radius: 50% !important; }
+#app:not(.admin-mode) .selection-bar .selection-actions .btn-icon:hover { background: rgba(255, 255, 255, .16) !important; }
+#app:not(.admin-mode) .selection-bar .selection-actions .danger-icon { color: #ff9a94 !important; }

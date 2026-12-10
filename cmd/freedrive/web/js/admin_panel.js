@@ -498,6 +498,13 @@ const AdminPanel = (() => {
         saveLocalUiState();
     }
 
+    function groupNameOf(groupId) {
+        const id = String(groupId || '').trim();
+        if (!id) return I18n.t("Default user group");
+        const found = (state.groups || []).find((g) => g.id === id);
+        return found?.name || id;
+    }
+
     function mapInviteRecord(inv) {
         const maxUses = Number(inv?.max_uses || 1);
         const used = Number(inv?.used_count || 0);
@@ -506,6 +513,7 @@ const AdminPanel = (() => {
             id: inv?.id || '',
             email: inv?.email || '',
             role: inv?.role || 'user',
+            group_id: inv?.group_id || '',
             quota: Math.max(1, Math.round(quotaBytes / 1073741824) || 10),
             message: '',
             code: inv?.code || '',
@@ -1751,66 +1759,42 @@ const AdminPanel = (() => {
     }
 
     function renderGroupsSection() {
-        const rows = state.groupDraft.map((g, i) => `
-            <tr>
-                <td>
-                    <input class="gd-input" data-group-index="${i}" data-group-field="name" value="${esc(g.name)}" placeholder="组名">
-                    ${g.id === 'default-group' ? '<div style="font-size:11px;color:#5f6368;margin-top:4px;">默认组（新用户自动加入，不可删除）</div>' : ''}
-                </td>
-                <td><input class="gd-input" data-group-index="${i}" data-group-field="description" value="${esc(g.description)}" placeholder="说明（可选）"></td>
-                <td>
-                    <div style="display:flex;gap:12px;flex-wrap:wrap;">
-                        ${CAPABILITIES.map((cap) => `
-                            <label style="display:flex;align-items:center;gap:4px;font-size:13px;white-space:nowrap;">
-                                <input type="checkbox" data-group-index="${i}" data-group-field="permissions" value="${cap}" ${g.permissions.includes(cap) ? 'checked' : ''}>
-                                ${esc(CAPABILITY_LABELS[cap] || cap)}
-                            </label>`).join('')}
-                    </div>
-                </td>
-                <td style="text-align:center;">${g.user_count || 0}</td>
-                <td style="text-align:right;">
+        const cards = state.groupDraft.map((g, i) => `
+            <div class="ad-group-card">
+                <div class="ad-group-head">
+                    <input class="ad-group-name gd-input" data-group-index="${i}" data-group-field="name" value="${esc(g.name)}" placeholder="组名">
+                    ${g.id === 'default-group' ? '<span class="ad-badge">默认组</span>' : ''}
+                    <span class="ad-badge ad-badge-quiet">${g.user_count || 0} 位成员</span>
+                    <span class="ad-group-spacer"></span>
                     ${g.id === 'default-group' ? '' : `<button class="gd-btn-outline" data-admin-action="group-remove" data-index="${i}">删除</button>`}
-                </td>
-            </tr>
+                </div>
+                <input class="ad-group-desc gd-input" data-group-index="${i}" data-group-field="description" value="${esc(g.description)}" placeholder="说明（可选），例如：只读资料的同事">
+                <div class="ad-cap-row">
+                    ${CAPABILITIES.map((cap) => `
+                        <label class="ad-cap">
+                            <input type="checkbox" data-group-index="${i}" data-group-field="permissions" value="${cap}" ${g.permissions.includes(cap) ? 'checked' : ''}>
+                            <span>${esc(CAPABILITY_LABELS[cap] || cap)}</span>
+                        </label>`).join('')}
+                </div>
+            </div>
         `).join('');
 
         return `
-            <div class="gd-storage-container" style="max-width: 1180px;">
-                <div class="gd-card" style="padding:24px;margin-bottom:24px;">
-                    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:8px;">
-                        <div>
-                            <h3 style="margin:0 0 6px;font-size:16px;">用户组</h3>
-                            <p style="margin:0;color:#5f6368;font-size:14px;">
-                                组里的权限会被组内全部用户继承。需要单独给某人放开能力时，到“用户”页为该账号追加额外权限（只会在组权限上叠加，不会减少）。
-                            </p>
-                        </div>
-                        <button class="gd-btn-outline" data-admin-action="group-add">新建用户组</button>
+            <div class="ad-wrap">
+                <div class="ad-head">
+                    <div>
+                        <p class="ad-note">组里的权限会被组内全部用户继承；要给某个人单独加开，到「用户」页为该账号追加额外权限（只会在组权限上叠加，不会减少）。</p>
                     </div>
+                    <button class="gd-btn-primary" data-admin-action="group-add">新建用户组</button>
+                </div>
 
-                    <div class="gd-table-container" style="margin-top:16px;">
-                        <table class="gd-clean-table" style="width:100%;table-layout:fixed;">
-                            <colgroup>
-                                <col style="width:170px"><col style="width:190px"><col><col style="width:64px"><col style="width:76px">
-                            </colgroup>
-                            <thead>
-                                <tr>
-                                    <th>名称</th>
-                                    <th>说明</th>
-                                    <th>继承的权限</th>
-                                    <th style="text-align:center;">成员</th>
-                                    <th></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                ${rows || `<tr><td colspan="5" style="padding:24px;text-align:center;color:#5f6368;">还没有用户组。</td></tr>`}
-                            </tbody>
-                        </table>
-                    </div>
+                <div class="ad-group-list">
+                    ${cards || '<div class="ad-empty">还没有用户组，点「新建用户组」开始。</div>'}
+                </div>
 
-                    <div style="display:flex;align-items:center;gap:12px;margin-top:20px;flex-wrap:wrap;">
-                        <button class="gd-btn-primary" id="groups-save-btn" data-admin-action="group-save" ${state.groupsDirty ? '' : 'disabled'}>保存用户组</button>
-                        <span style="font-size:12px;color:#5f6368;">新用户默认加入“默认用户组”。删除组时，组内成员会回到默认组。</span>
-                    </div>
+                <div class="ad-foot">
+                    <button class="gd-btn-primary" id="groups-save-btn" data-admin-action="group-save" ${state.groupsDirty ? '' : 'disabled'}>保存用户组</button>
+                    <span class="ad-note">新用户默认加入「默认用户组」；删除某个组时，组内成员会回到默认组。</span>
                 </div>
             </div>
         `;
@@ -1942,132 +1926,1212 @@ const AdminPanel = (() => {
             });
     }
 
-    function renderSharesSection() {
+    // 共享目录设置：两步式抽屉。
+    //   第 1 步 —— 目录信息 + 游客（未登录）能做的操作 + 登录用户（全体 / 指定用户组 / 指定账号）能做的操作
+    //   第 2 步 —— 摊开最终生效权限，并把自动补齐的项连同原因标出来
+    // 数据只有一份：第 1 步的草稿 mountDraftView；结算走 computeMountGrants()，
+    // 渲染只是把这两份数据画出来，读、算、存都不重复取值。
+    let mountEditorIndex = -1;
+    let mountDrawerBound = false;
+    let mountStep = 1;
+    let mountDraftView = null;
+    let mountComputed = null;
+
+    // 三个操作项是权限的最小单位。界面上只出现这三项，不出现 mode、visibility、
+    // create_level、write_level 这类内部词，也不给人看名字。
+    const MOUNT_OPS = [
+        { key: 'see', label: '浏览 / 下载' },
+        { key: 'upload', label: '上传 / 新建文件夹' },
+        { key: 'deletes', label: '删除' },
+    ];
+
+    // 后端用四级档位表达「谁能做」。这里只在把草稿翻成挂载时换算，界面上不出现。
+    const MOUNT_LEVEL_RANK = { none: 0, granted: 1, users: 2, visible: 3 };
+
+    const MOUNT_DEFAULT_LABEL = '默认 / 全体登录用户';
+    const MOUNT_GUEST_LABEL = '游客（未登录）';
+
+    // 自动修复的几句原因，第 2 步与保存前的说明弹窗共用同一批字面。
+    const MOUNT_INHERIT_NOTE = '登录用户默认继承游客权限';
+    const MOUNT_DEFAULT_INHERIT_NOTE = '指定对象默认继承全体登录用户的权限';
+    const MOUNT_PUBLIC_SEENOTE = '游客可以直接打开这个目录，登录用户自然也能看到';
+    const MOUNT_USERS_SEENOTE = '全体登录用户都能打开这个目录';
+    const MOUNT_MUSTSEE_NOTE = '能上传或删除的人必须先能浏览';
+    const MOUNT_FLOOR_NOTE = '这一行是“地板”：勾上的权限所有登录用户都会有，下面给某个组收窄也收不回去。';
+    const MOUNT_FLOOR_ACT = '改按组分配';
+    const MOUNT_FLOOR_STEP2_NOTE = '「全体登录用户」这一行勾了上传或删除，所以所有登录用户都会有这两项，下面各对象的差异被它盖住了。想让不同用户组拿到不同权限，点「返回修改」，再把这一行收回成只浏览。';
+
+    function emptyPerms() {
+        return { see: false, upload: false, deletes: false };
+    }
+
+    function mergePerms(a, b) {
+        return {
+            see: Boolean((a && a.see) || (b && b.see)),
+            upload: Boolean((a && a.upload) || (b && b.upload)),
+            deletes: Boolean((a && a.deletes) || (b && b.deletes)),
+        };
+    }
+
+    // 两条结构性从属关系，全库只在这里实现：能删除的人必然能上传，能上传的人必然能浏览。
+    // 读、算、存都过这一道闸，界面上不会出现自相矛盾的勾选组合。
+    function closePerms(perms) {
+        const out = {
+            see: Boolean(perms && perms.see),
+            upload: Boolean(perms && perms.upload),
+            deletes: Boolean(perms && perms.deletes),
+        };
+        if (out.deletes) out.upload = true;
+        if (out.upload || out.deletes) out.see = true;
+        return out;
+    }
+
+    function permsKeys(perms) {
+        return MOUNT_OPS.filter((op) => Boolean(perms && perms[op.key])).map((op) => op.key);
+    }
+
+    function permsLabels(perms) {
+        return MOUNT_OPS.filter((op) => Boolean(perms && perms[op.key])).map((op) => op.label);
+    }
+
+    function permsFromKeys(keys) {
+        const list = Array.isArray(keys) ? keys : [];
+        const out = emptyPerms();
+        MOUNT_OPS.forEach((op) => {
+            if (list.includes(op.key)) out[op.key] = true;
+        });
+        return closePerms(out);
+    }
+
+    function permsText(perms) {
+        const labels = permsLabels(perms);
+        return labels.length ? labels.join('、') : '无任何权限';
+    }
+
+    function permKeysText(keys) {
+        const labels = permsLabels(permsFromKeys(keys));
+        return labels.length ? labels.join('、') : '无任何权限';
+    }
+
+    // 同一批人会有很多次被并进来的机会（上传名单、删除名单、可见名单），只留第一次。
+    function uniq(list) {
+        const seen = new Set();
+        const out = [];
+        (list || []).forEach((raw) => {
+            const key = String(raw || '');
+            if (!key || seen.has(key)) return;
+            seen.add(key);
+            out.push(key);
+        });
+        return out;
+    }
+
+    function userRecordOf(userId) {
+        const id = String(userId || '');
+        return (state.users || []).find((u) => String(u.id || '') === id) || null;
+    }
+
+    function userLabelOf(userId) {
+        const u = userRecordOf(userId);
+        if (!u) return String(userId || '');
+        return u.username || u.email || u.id;
+    }
+
+    function groupLabelOf(groupId) {
+        const id = String(groupId || '');
+        const g = (state.groups || []).find((x) => String(x.id || '') === id);
+        return g ? (g.name || id) : id;
+    }
+
+    function groupMemberIDs(groupId) {
+        const id = String(groupId || '');
+        return (state.users || [])
+            .filter((u) => String(u.group_id || '') === id)
+            .map((u) => String(u.id || ''));
+    }
+
+    function newSubject(kind, id) {
+        const perms = emptyPerms();
+        return {
+            key: `${kind}:${String(id || '')}`,
+            kind: kind,
+            id: String(id || ''),
+            name: kind === 'group' ? groupLabelOf(id) : userLabelOf(id),
+            see: perms.see,
+            upload: perms.upload,
+            deletes: perms.deletes,
+        };
+    }
+
+    function defaultSubject(perms) {
+        const p = closePerms(perms);
+        return {
+            key: 'default',
+            kind: 'default',
+            id: '',
+            name: MOUNT_DEFAULT_LABEL,
+            see: p.see,
+            upload: p.upload,
+            deletes: p.deletes,
+        };
+    }
+
+    function subjectLabel(s) {
+        if (!s) return '';
+        if (s.kind === 'guest') return MOUNT_GUEST_LABEL;
+        if (s.kind === 'default') return MOUNT_DEFAULT_LABEL;
+        if (s.kind === 'group') return `用户组 · ${s.name || groupLabelOf(s.id)}`;
+        return `账号 · ${s.name || userLabelOf(s.id)}`;
+    }
+
+    function newMountDraft() {
+        return {
+            id: '',
+            name: '',
+            path: '',
+            enabled: true,
+            guest: { see: true, upload: false, deletes: false },
+            users: [defaultSubject({ see: true })],
+        };
+    }
+
+    // 旧配置那套 mode / visibility / create_level / write_level 加四份名单，折回
+    // 「游客 + 每个对象的三个操作项」。有名单就当「指定」，没档位就按名单推断。
+    function mountLevelOf(raw, hasList) {
+        const s = String(raw || '');
+        if (s === 'none' || s === 'users' || s === 'granted') return s;
+        if (s === 'visible' || s === 'anyone') return 'visible';
+        return hasList ? 'granted' : 'visible';
+    }
+
+    function mountToDraft(src) {
+        const m = src || {};
+        const mode = String(m.mode || 'ro');
+        const vis = String(m.visibility || 'public');
+        const rw = mode === 'rw';
+        const createGroups = Array.isArray(m.create_groups) ? m.create_groups.map(String) : [];
+        const createUsers = Array.isArray(m.create_users) ? m.create_users.map(String) : [];
+        const writeGroups = Array.isArray(m.write_groups) ? m.write_groups.map(String) : [];
+        const writeUsers = Array.isArray(m.write_users) ? m.write_users.map(String) : [];
+        const userIds = Array.isArray(m.user_ids) ? m.user_ids.map(String) : [];
+        // 没写档位时按名单推断，规则与后端一致：上传名单和删除名单都算「指定」。
+        const rawCreate = rw ? mountLevelOf(m.create_level, (createGroups.length + createUsers.length + writeGroups.length + writeUsers.length) > 0) : 'none';
+        const writeLevel = rw ? mountLevelOf(m.write_level, (writeGroups.length + writeUsers.length) > 0) : 'none';
+        // 后端存盘时会把上传档抬到不低于删除档（能删的人必然能传），这里先照同一规则对齐，
+        // 免得旧配置一进弹窗就凭空长出一条「自动修复」。
+        const createLevel = (MOUNT_LEVEL_RANK[rawCreate] || 0) < (MOUNT_LEVEL_RANK[writeLevel] || 0)
+            ? writeLevel
+            : rawCreate;
+
+        const guest = closePerms({
+            see: vis === 'public',
+            upload: rw && createLevel === 'visible',
+            deletes: rw && writeLevel === 'visible',
+        });
+
+        const users = [defaultSubject({
+            see: vis !== 'restricted',
+            upload: rw && createLevel === 'users',
+            deletes: rw && writeLevel === 'users',
+        })];
+
+        uniq(createGroups.concat(writeGroups)).forEach((groupId) => {
+            const upload = (createLevel === 'granted' && createGroups.includes(groupId))
+                || (writeLevel === 'granted' && writeGroups.includes(groupId));
+            const deletes = writeLevel === 'granted' && writeGroups.includes(groupId);
+            const see = vis !== 'restricted'
+                ? true
+                : (upload || deletes || groupMemberIDs(groupId).some((uid) => userIds.includes(uid)));
+            const p = closePerms({ see: see, upload: upload, deletes: deletes });
+            const subject = newSubject('group', groupId);
+            subject.see = p.see;
+            subject.upload = p.upload;
+            subject.deletes = p.deletes;
+            users.push(subject);
+        });
+
+        uniq(createUsers.concat(writeUsers).concat(vis === 'restricted' ? userIds : [])).forEach((userId) => {
+            const upload = (createLevel === 'granted' && createUsers.includes(userId))
+                || (writeLevel === 'granted' && writeUsers.includes(userId));
+            const deletes = writeLevel === 'granted' && writeUsers.includes(userId);
+            const see = vis !== 'restricted'
+                ? true
+                : (userIds.includes(userId) || upload || deletes);
+            // 「仅指定对象可见」里，既不在可见名单、也没有任何写权限的旧条目是没人能用的残渣，不搬到界面上。
+            if (vis === 'restricted' && !see) return;
+            const p = closePerms({ see: see, upload: upload, deletes: deletes });
+            const subject = newSubject('user', userId);
+            subject.see = p.see;
+            subject.upload = p.upload;
+            subject.deletes = p.deletes;
+            users.push(subject);
+        });
+
+        return {
+            id: String(m.id || ''),
+            name: String(m.name || ''),
+            path: String(m.path || ''),
+            enabled: m.enabled === false ? false : true,
+            guest: guest,
+            users: users,
+        };
+    }
+
+    function mountStep1Mounted() {
+        return Boolean(document.getElementById('md-guest-sect'));
+    }
+
+    function readMountPerms(scope) {
+        const perms = emptyPerms();
+        Array.from(document.querySelectorAll('input[data-perm-scope]')).forEach((el) => {
+            if (el.getAttribute('data-perm-scope') !== scope) return;
+            if (!el.checked) return;
+            const op = el.getAttribute('data-perm-op') || '';
+            if (op) perms[op] = true;
+        });
+        return closePerms(perms);
+    }
+
+    // 第 1 步的草稿：输入框在就现读，不在（已经翻到第 2 步）就交回内存里那份快照。
+    function readMountDraft() {
+        const base = mountDraftView ? clone(mountDraftView) : newMountDraft();
+        if (!mountStep1Mounted()) return base;
+
+        const nameEl = document.getElementById('md-name');
+        const pathEl = document.getElementById('md-path');
+        const enabledEl = document.getElementById('md-enabled');
+        if (nameEl) base.name = String(nameEl.value || '').trim();
+        if (pathEl) base.path = String(pathEl.value || '').trim();
+        if (enabledEl) base.enabled = Boolean(enabledEl.checked);
+
+        const prevUsers = Array.isArray(base.users) ? base.users : [];
+        const hasDefault = prevUsers.some((s) => s.kind === 'default');
+        const userRows = hasDefault ? prevUsers : [defaultSubject(emptyPerms())].concat(prevUsers);
+
+        base.guest = readMountPerms('guest');
+        base.users = userRows.map((s) => {
+            const perms = readMountPerms(s.key);
+            return {
+                key: s.key,
+                kind: s.kind,
+                id: s.id,
+                name: s.name,
+                see: perms.see,
+                upload: perms.upload,
+                deletes: perms.deletes,
+            };
+        });
+        return base;
+    }
+
+    // 结算最终生效权限，并顺手做自动修复。
+    // 硬规则有两条：
+    //   1. 登录用户必须包含游客的全部权限；
+    //   2. 指定对象必须包含「全体登录用户」的权限 —— 后端那套单调档位表达不了
+    //      「全体能上传、某人不能上传」，差额只能补到某个方向上。
+    // 规则 2 意味着一件事：**「全体登录用户」这一行是地板**。它勾了上传，所有登录用户
+    // 就都能上传，界面上再怎么给某个组收窄也收不回去。所以想让不同组拿到不同权限，
+    // 必须把这一行收回成只浏览，再由各个组 / 账号各自分配 —— 界面上给了「改按组分配」
+    // 一键操作（mountNarrowDefault），并把这件事明确写进第 2 步的提示里。
+    // 另外两条是后端语义的回声：可见范围一旦落在「任何人」或「登录用户」上，
+    // 个别对象就收不回浏览权限；能上传或删除的人必须能浏览。
+    // 所有差额一律补上并记账，第 2 步与保存前的说明弹窗都拿这份账本告诉用户。
+    function computeMountGrants(draft) {
+        const src = draft || newMountDraft();
+        const guestSrc = src.guest || emptyPerms();
+        const guest = closePerms({ see: guestSrc.see, upload: guestSrc.upload, deletes: guestSrc.deletes });
+        const usersSrc = Array.isArray(src.users) ? src.users : [];
+        const defaultSrc = usersSrc.find((s) => s.kind === 'default') || {};
+        const defaultOwn = closePerms({ see: defaultSrc.see, upload: defaultSrc.upload, deletes: defaultSrc.deletes });
+
+        const subjects = [];
+        const fixItems = [];
+
+        subjects.push({
+            key: 'guest',
+            kind: 'guest',
+            id: '',
+            name: '',
+            label: MOUNT_GUEST_LABEL,
+            own: { ...guest },
+            effective: { ...guest },
+            added: [],
+            reasons: [],
+        });
+
+        const defaultEffective = closePerms(mergePerms(defaultOwn, guest));
+        const defaultAdded = permsKeys(defaultEffective).filter((k) => !defaultOwn[k]);
+        subjects.push({
+            key: 'default',
+            kind: 'default',
+            id: '',
+            name: MOUNT_DEFAULT_LABEL,
+            label: MOUNT_DEFAULT_LABEL,
+            own: defaultOwn,
+            effective: defaultEffective,
+            added: defaultAdded,
+            reasons: defaultAdded.length ? [MOUNT_INHERIT_NOTE] : [],
+        });
+        if (defaultAdded.length) {
+            fixItems.push({
+                key: 'default',
+                label: MOUNT_DEFAULT_LABEL,
+                added: defaultAdded,
+                addedLabels: permsLabels(permsFromKeys(defaultAdded)),
+                effective: defaultEffective,
+                reason: MOUNT_INHERIT_NOTE,
+            });
+        }
+
+        usersSrc.filter((s) => s.kind === 'group' || s.kind === 'user').forEach((row) => {
+            const own = closePerms({ see: row.see, upload: row.upload, deletes: row.deletes });
+            const effective = closePerms(mergePerms(own, defaultEffective));
+            const added = permsKeys(effective).filter((k) => !own[k]);
+            const reasons = [];
+            if (added.some((k) => guest[k])) reasons.push(MOUNT_INHERIT_NOTE);
+            if (added.some((k) => !guest[k] && defaultEffective[k])) reasons.push(MOUNT_DEFAULT_INHERIT_NOTE);
+            subjects.push({
+                key: row.key,
+                kind: row.kind,
+                id: row.id,
+                name: row.name,
+                label: subjectLabel(row),
+                own: own,
+                effective: effective,
+                added: added,
+                reasons: reasons,
+            });
+            if (added.length) {
+                fixItems.push({
+                    key: row.key,
+                    label: subjectLabel(row),
+                    added: added,
+                    addedLabels: permsLabels(permsFromKeys(added)),
+                    effective: effective,
+                    reason: reasons.join('；'),
+                });
+            }
+        });
+
+        const specifics = subjects.filter((s) => s.kind === 'group' || s.kind === 'user');
+        const anySpec = (k) => specifics.some((s) => s.effective[k]);
+        // 可见范围只有三档：游客能看就是「任何人」；全体登录用户能看才是「登录用户」；
+        // 只剩个别对象能看时必须落「指定用户 / 用户组」，否则后端会把目录放开给所有登录用户。
+        const seeLevel = guest.see ? 'public' : (defaultEffective.see ? 'users' : 'restricted');
+
+        if (seeLevel !== 'restricted') {
+            subjects.forEach((s) => {
+                if (s.kind === 'guest' || s.effective.see) return;
+                const added = s.added.includes('see') ? s.added : s.added.concat(['see']);
+                const effective = { ...s.effective, see: true };
+                const reason = (effective.upload || effective.deletes)
+                    ? MOUNT_MUSTSEE_NOTE
+                    : (seeLevel === 'public' ? MOUNT_PUBLIC_SEENOTE : MOUNT_USERS_SEENOTE);
+                s.effective = effective;
+                s.added = added;
+                s.reasons = s.reasons.concat([reason]);
+                const existing = fixItems.find((f) => f.key === s.key);
+                if (existing) {
+                    existing.effective = effective;
+                    existing.added = added;
+                    existing.addedLabels = permsLabels(permsFromKeys(added));
+                    existing.reason = s.reasons.join('；');
+                } else {
+                    fixItems.push({
+                        key: s.key,
+                        label: s.label,
+                        added: added,
+                        addedLabels: permsLabels(permsFromKeys(added)),
+                        effective: effective,
+                        reason: s.reasons.join('；'),
+                    });
+                }
+            });
+        }
+
+        const withPerm = (key) => subjects.filter((s) => s.effective[key]);
+        const groupsWith = (key) => withPerm(key).filter((s) => s.kind === 'group').map((s) => s.id);
+        const usersWith = (key) => withPerm(key).filter((s) => s.kind === 'user').map((s) => s.id);
+
+        // 三档落地：任何人 -> 登录用户 -> 只有名单里的人。
+        const createLevel = guest.upload
+            ? 'visible'
+            : (defaultEffective.upload ? 'users' : (anySpec('upload') ? 'granted' : 'none'));
+        const writeLevel = guest.deletes
+            ? 'visible'
+            : (defaultEffective.deletes ? 'users' : (anySpec('deletes') ? 'granted' : 'none'));
+        const createGroups = createLevel === 'granted' ? groupsWith('upload') : [];
+        const createUsers = createLevel === 'granted' ? usersWith('upload') : [];
+        const writeGroups = writeLevel === 'granted' ? groupsWith('deletes') : [];
+        const writeUsers = writeLevel === 'granted' ? usersWith('deletes') : [];
+
+        let userIds = [];
+        if (seeLevel === 'restricted') {
+            const visibleUsers = new Set();
+            specifics.forEach((s) => {
+                if (!s.effective.see) return;
+                if (s.kind === 'user') visibleUsers.add(s.id);
+                else groupMemberIDs(s.id).forEach((uid) => visibleUsers.add(uid));
+            });
+            userIds = Array.from(visibleUsers);
+        }
+
+        const writable = createLevel !== 'none' || writeLevel !== 'none';
+        const mount = {
+            id: String(src.id || ''),
+            name: String(src.name || ''),
+            path: String(src.path || ''),
+            mode: writable ? 'rw' : 'ro',
+            visibility: seeLevel,
+            enabled: src.enabled !== false,
+            create_level: createLevel,
+            write_level: writeLevel,
+            user_ids: userIds,
+            create_groups: createGroups,
+            create_users: createUsers,
+            write_groups: writeGroups,
+            write_users: writeUsers,
+        };
+
+        return {
+            subjects: subjects,
+            fixItems: fixItems,
+            mount: mount,
+            seeLevel: seeLevel,
+            createLevel: createLevel,
+            writeLevel: writeLevel,
+            writable: writable,
+            anyoneSees: subjects.some((s) => s.effective.see),
+            guest: guest,
+            defaultEffective: defaultEffective,
+            // 「全体登录用户」这一行勾了上传或删除，就是地板过宽：所有登录用户都会拿到，
+            // 没法给某个组单独收窄。第 2 步据此提示「改按组分配」。
+            floorWide: Boolean(defaultEffective.upload || defaultEffective.deletes),
+        };
+    }
+
+    // 把「全体登录用户」收回成只浏览（保留游客给的那部分），让各个用户组 / 账号
+    // 各自分配上传与删除。这是给「一部分人只上传、另一部分人上传+删除」解开地板的操作。
+    function mountNarrowDefault() {
+        const draft = readMountDraft();
+        const guest = closePerms(draft.guest);
+        draft.users = (draft.users || []).map((s) => {
+            if (s.kind !== 'default') return s;
+            return {
+                ...s,
+                see: guest.see,
+                upload: guest.upload,
+                deletes: guest.deletes,
+            };
+        });
+        mountDraftView = draft;
+        renderMountStep1();
+    }
+
+    // ---- 抽屉外壳 ----
+
+    function bindMountDrawer() {
+        if (mountDrawerBound) return;
+        mountDrawerBound = true;
+
+        document.getElementById('mount-drawer-close')?.addEventListener('click', () => closeMountDrawer());
+        document.getElementById('mount-drawer-cancel')?.addEventListener('click', () => mountFooterSecondary());
+        document.getElementById('mount-drawer-back')?.addEventListener('click', () => mountBackToStep1());
+        document.getElementById('mount-drawer-save')?.addEventListener('click', () => mountFooterPrimary());
+    }
+
+    function openMountDrawer() {
+        const wrap = document.getElementById('mount-drawer');
+        if (!wrap) return;
+        bindMountDrawer();
+        wrap.classList.remove('hidden');
+        document.getElementById('mount-drawer-scrim')?.classList.remove('hidden');
+    }
+
+    function closeMountDrawer() {
+        document.getElementById('mount-drawer')?.classList.add('hidden');
+        document.getElementById('mount-drawer-scrim')?.classList.add('hidden');
+        mountStep = 1;
+        mountDraftView = null;
+        mountComputed = null;
+        mountEditorIndex = -1;
+    }
+
+    // 页脚按钮是外壳里的固定节点，只改文案与动作，不重绑。
+    function mountDrawerSetStep(step) {
+        mountStep = step;
+        const base = mountEditorIndex < 0 ? '添加共享目录' : '设置共享目录';
+        const title = document.getElementById('mount-drawer-title');
+        const cancel = document.getElementById('mount-drawer-cancel');
+        const save = document.getElementById('mount-drawer-save');
+        if (title) title.textContent = `${base}（第 ${step} 步 / 共 2 步）`;
+        if (cancel) cancel.textContent = step === 1 ? '取消' : '返回修改';
+        if (save) save.textContent = step === 1 ? '下一步：确认最终权限' : '确认保存';
+    }
+
+    function openMountEditor(index) {
+        mountEditorIndex = index < 0 ? -1 : Number(index);
+        mountDraftView = mountEditorIndex < 0
+            ? newMountDraft()
+            : mountToDraft(state.mountsDraft[mountEditorIndex] || {});
+        mountComputed = null;
+        openMountDrawer();
+        renderMountStep1();
+    }
+
+    // ---- 第 1 步：目录信息 + 游客权限 + 登录用户权限 ----
+
+    // 表格里的一格：列头已经写明是哪个操作，格子里只放一个勾选框。
+    // 整格可点，勾上后整格淡蓝，看一行就知道这个对象拿到了哪几项。
+    function tickCellHtml(scope, op, on) {
+        return `<td class="md-ut-cell"><label class="md-tick"><input type="checkbox" data-perm-scope="${esc(scope)}" data-perm-op="${op}" ${on ? 'checked' : ''}></label></td>`;
+    }
+
+    // 游客与登录用户用的是同一张表：列头一样、勾选框一样，两个板块才看着一致。
+    // 差异只在行：游客一行，登录用户是「全体 + 各组 + 各账号」若干行。
+    function permTableHtml(rowHtml) {
+        return `
+                    <div class="md-ut-wrap">
+                        <table class="md-utable">
+                            <thead>
+                                <tr>
+                                    <th class="md-ut-name">对象</th>
+                                    <th>浏览 / 下载</th>
+                                    <th>上传 / 新建文件夹</th>
+                                    <th>删除</th>
+                                    <th class="md-ut-acts"></th>
+                                </tr>
+                            </thead>
+                            <tbody>${rowHtml}</tbody>
+                        </table>
+                    </div>`;
+    }
+
+    // 游客那一行：一个对象、三个勾选框，和登录用户的每一行长得一样。
+    function guestRowHtml(guest) {
+        const p = closePerms(guest);
+        return `
+                                <tr class="md-ut-row" data-subject-key="guest">
+                                    <td class="md-ut-name">
+                                        <div class="md-ut-name-box">
+                                            <span class="md-ut-name-text">未登录的访客</span>
+                                            <span class="md-ut-kind">不需要账号</span>
+                                        </div>
+                                    </td>
+                                    ${tickCellHtml('guest', 'see', p.see)}
+                                    ${tickCellHtml('guest', 'upload', p.upload)}
+                                    ${tickCellHtml('guest', 'deletes', p.deletes)}
+                                    <td class="md-ut-acts"></td>
+                                </tr>`;
+    }
+
+    // 一个指定对象（用户组 / 账号）在表里独占一行。
+    // 组和账号不再并排成两栏，也不再各自堆一张卡：一行一个对象，纵向一眼扫完。
+    function utRowHtml(s) {
+        const isGroup = s.kind === 'group';
+        const name = isGroup ? groupLabelOf(s.id) : userLabelOf(s.id);
+        const face = String(name || '?').trim().slice(0, 2).toUpperCase();
+        const kind = isGroup ? `${groupMemberIDs(s.id).length} 位成员` : '指定账号';
+        const p = closePerms(s);
+        return `
+                <tr class="md-ut-row" data-subject-key="${esc(s.key)}">
+                    <td class="md-ut-name">
+                        <div class="md-ut-name-box">
+                            <span class="md-subject-face${isGroup ? '' : ' is-user'}">${esc(face)}</span>
+                            <span class="md-ut-name-text">${esc(name)}</span>
+                            <span class="md-ut-kind">${esc(kind)}</span>
+                        </div>
+                    </td>
+                    ${tickCellHtml(s.key, 'see', p.see)}
+                    ${tickCellHtml(s.key, 'upload', p.upload)}
+                    ${tickCellHtml(s.key, 'deletes', p.deletes)}
+                    <td class="md-ut-acts">
+                        <button type="button" class="md-subject-x" data-drawer-act="remove-subject" data-subject-key="${esc(s.key)}">移除</button>
+                    </td>
+                </tr>`;
+    }
+
+    // 登录用户的全部权限就这一张表：行是对象（全体登录用户 / 每个用户组 /
+    // 每个指定账号），列是三个操作项。列头写清是哪个操作，格子里只有一个勾选框。
+    function mountUsersTableHtml(draft, dflt, floarHtml) {
+        const p = closePerms(dflt);
+        const rows = (draft.users || []).filter((s) => s.kind !== 'default').map(utRowHtml).join('');
+        return permTableHtml(`
+                                <tr class="md-ut-row md-ut-default" data-subject-key="default">
+                                    <td class="md-ut-name">
+                                        <div class="md-ut-name-box">
+                                            <span class="md-ut-name-text">${esc(MOUNT_DEFAULT_LABEL)}</span>
+                                            <span class="md-ut-kind">所有已登录账号</span>
+                                        </div>
+                                    </td>
+                                    ${tickCellHtml('default', 'see', p.see)}
+                                    ${tickCellHtml('default', 'upload', p.upload)}
+                                    ${tickCellHtml('default', 'deletes', p.deletes)}
+                                    <td class="md-ut-acts"></td>
+                                </tr>
+                                <tr class="md-ut-floor-row"><td colspan="5">${floarHtml}</td></tr>
+                                ${rows}`);
+    }
+
+    // ---- 添加指定对象：段落右上角两颗按钮 + 一个选人弹窗 ----
+    // 不用「段落里挂两个下拉」：那样等于把清单摊在表单里，越长越乱。
+    // 现在是点按钮开弹窗、在弹窗里点一条，选完由页脚的「添加」落进草稿。
+    let mountPickKind = '';
+    let mountPickId = '';
+
+    function mountPickRowsHtml(kind) {
+        const isGroup = kind !== 'user';
+        const taken = new Set((Array.isArray(mountDraftView && mountDraftView.users) ? mountDraftView.users : []).map((s) => s.key));
+        const all = isGroup ? (state.groups || []) : (state.users || []);
+        const rows = all
+            .filter((r) => !taken.has(`${isGroup ? 'group' : 'user'}:${String(r.id || '')}`))
+            .map((r) => {
+                const id = String(r.id || '');
+                const name = isGroup ? (r.name || id) : userLabelOf(id);
+                const face = String(name || '?').trim().slice(0, 2).toUpperCase();
+                const meta = isGroup ? `${groupMemberIDs(id).length} 位已知成员` : (r.email || '单个账号');
+                return `
+                    <button type="button" class="md-pick" data-pick-kind="${isGroup ? 'group' : 'user'}" data-pick-id="${esc(id)}">
+                        <span class="md-subject-face${isGroup ? '' : ' is-user'}">${esc(face)}</span>
+                        <span class="md-pick-name">${esc(name)}</span>
+                        <span class="md-pick-meta">${esc(meta)}</span>
+                    </button>`;
+            })
+            .join('');
+        if (!rows) {
+            return `<div class="md-pick-empty">${isGroup ? '可用的用户组都已加入' : '可用的账号都已加入'}</div>`;
+        }
+        return `<div class="md-pick-list" id="md-pick-list">${rows}</div>`;
+    }
+
+    function openMountAddPicker(kind) {
+        mountPickKind = kind === 'user' ? 'user' : 'group';
+        mountPickId = '';
+        const isGroup = mountPickKind === 'group';
+        Components.showModal(isGroup ? '添加用户组' : '添加账号',
+            `<div class="md-pick-note">${isGroup ? '点一个用户组，这个组里的所有成员都会按它那一行的权限执行。' : '点一个账号，只针对这一个人生效。'}</div>${mountPickRowsHtml(mountPickKind)}`,
+            [
+                { text: '取消' },
+                { text: '添加', class: 'btn-primary', close: false, action: () => mountAddPicked() },
+            ]);
+        bindMountAddPicker();
+    }
+
+    function bindMountAddPicker() {
+        const items = Array.from(document.querySelectorAll('[data-pick-id]'));
+        items.forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+                if (e && e.preventDefault) e.preventDefault();
+                mountPickId = btn.getAttribute('data-pick-id');
+                items.forEach((x) => {
+                    if (x === btn) x.classList.add('on');
+                    else x.classList.remove('on');
+                });
+            });
+        });
+    }
+
+    // 弹窗里选中的那一条落进草稿：默认勾上「游客 + 全体登录用户」已有的权限，
+    // 所见即所得，想收窄就在表里自己取消。
+    function mountAddPicked() {
+        const kind = mountPickKind === 'user' ? 'user' : 'group';
+        if (!mountPickId) {
+            Components.toast(kind === 'user' ? '先在列表里点一个账号' : '先在列表里点一个用户组', 'error');
+            return;
+        }
+        const draft = readMountDraft();
+        const key = `${kind}:${mountPickId}`;
+        if ((draft.users || []).some((s) => s.key === key)) {
+            Components.toast('这个对象已经在列表里了', 'info');
+            Components.hideModal();
+            return;
+        }
+        const dflt = draft.users.find((s) => s.kind === 'default') || defaultSubject(emptyPerms());
+        const inherited = closePerms(mergePerms(draft.guest, dflt));
+        const subject = newSubject(kind, mountPickId);
+        subject.see = inherited.see;
+        subject.upload = inherited.upload;
+        subject.deletes = inherited.deletes;
+        draft.users = (draft.users || []).concat([subject]);
+        mountDraftView = draft;
+        mountPickId = '';
+        Components.hideModal();
+        renderMountStep1();
+    }
+
+    function renderMountStep1() {
+        const draft = mountDraftView || newMountDraft();
+        mountDraftView = draft;
+        const guest = closePerms(draft.guest);
+        const dflt = draft.users.find((s) => s.kind === 'default') || defaultSubject(emptyPerms());
+
+        // 「全体登录用户」勾了上传或删除，就等于给所有登录用户都发了这两项，下面
+        // 再怎么勾也收不回去。这里直接把「改按组分配」摆出来，点一下就把这一行
+        // 收回成游客那一档，让各个组 / 账号自己去分配。
+        // 这块常驻，只切显隐：勾选联动只改勾选框、不重绘，靠 mountPermInputChanged
+        // 顺手把这块的显示同步一下，免得提示要等下一次重绘才出现。
+        const floarWide = Boolean(dflt.upload || dflt.deletes);
+        const floarHtml = `
+                <div class="md-floar${floarWide ? '' : ' hidden'}" id="md-floar">
+                    <div class="md-floar-note">${MOUNT_FLOOR_NOTE}</div>
+                    <button type="button" class="gd-btn-outline" data-drawer-act="narrow-default">${MOUNT_FLOOR_ACT}</button>
+                </div>`;
+
+        const body = `
+            <div class="md-body">
+                <div class="md-steps">
+                    <span class="md-step on">1 · 基础信息与权限</span>
+                    <span class="md-step">2 · 确认最终权限</span>
+                </div>
+
+                <div class="md-sect">
+                    <div class="md-sect-head">
+                        <div class="md-sect-title">目录信息</div>
+                    </div>
+                    <div class="md-row">
+                        <label class="md-label" for="md-name">显示名称</label>
+                        <input class="gd-input" id="md-name" value="${esc(draft.name)}" placeholder="例如：实验室资料">
+                    </div>
+                    <div class="md-row">
+                        <label class="md-label" for="md-path">系统路径</label>
+                        <input class="gd-input" id="md-path" value="${esc(draft.path)}" placeholder="例如：E:\\private_datasys">
+                    </div>
+                    <div class="md-row">
+                        <label class="md-label">启用</label>
+                        <label class="md-chip"><input type="checkbox" id="md-enabled" ${draft.enabled !== false ? 'checked' : ''}><span>允许访问</span></label>
+                    </div>
+                </div>
+
+                <div class="md-sect md-sect-guest" id="md-guest-sect">
+                    <div class="md-sect-head">
+                        <div class="md-sect-title">${MOUNT_GUEST_LABEL}</div>
+                        <div class="md-sect-note">未登录的人能做的操作。三项都不勾，等于游客完全看不到这个目录。</div>
+                    </div>
+                    ${permTableHtml(guestRowHtml(guest))}
+                </div>
+
+                <div class="md-sect">
+                    <div class="md-sect-head md-sect-head-row">
+                        <div class="md-sect-headtext">
+                            <div class="md-sect-title">登录用户（自动包含游客权限）</div>
+                            <div class="md-sect-note">一行一个对象，各自勾自己的操作项，互不影响。全体登录用户这一行是基础：它勾了的，所有人都拿到。</div>
+                        </div>
+                        <div class="md-sect-acts">
+                            <button type="button" class="gd-btn-outline" data-drawer-act="add-group">＋ 添加用户组</button>
+                            <button type="button" class="gd-btn-outline" data-drawer-act="add-user">＋ 添加账号</button>
+                        </div>
+                    </div>
+
+                    ${mountUsersTableHtml(draft, dflt, floarHtml)}
+                </div>
+            </div>
+        `;
+
+        const host = document.getElementById('mount-drawer-body');
+        if (host) host.innerHTML = body;
+        mountDrawerSetStep(1);
+        bindMountDrawerLive();
+    }
+
+    function bindMountDrawerLive() {
+        Array.from(document.querySelectorAll('input[data-perm-scope]')).forEach((el) => {
+            el.addEventListener('input', () => mountPermInputChanged(el));
+            el.addEventListener('change', () => mountPermInputChanged(el));
+        });
+        Array.from(document.querySelectorAll('[data-drawer-act]')).forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+                if (e && e.preventDefault) e.preventDefault();
+                const act = btn.getAttribute('data-drawer-act');
+                if (act === 'add-group' || act === 'add-user') {
+                    openMountAddPicker(act === 'add-user' ? 'user' : 'group');
+                    return;
+                }
+                if (act === 'narrow-default') {
+                    mountNarrowDefault();
+                    return;
+                }
+                if (act === 'remove-subject') {
+                    mountRemoveSubject(btn.getAttribute('data-subject-key'));
+                }
+            });
+        });
+    }
+
+    // 勾删除就顺手勾上传、勾上传就顺手勾浏览；反向取消时一并取消。
+    // 只改同组其它节点的勾选状态，不重绘，免得刚绑上的监听被冲掉。
+    // 勾选只改被联动的那几个勾选框，不重绘整块；
+    // 「地板」提示是常驻的，顺手切一下它的显隐就够。
+    function mountFloorNoteSync() {
+        const box = document.getElementById('md-floar');
+        if (!box) return;
+        const all = Array.from(document.querySelectorAll('input[data-perm-scope]'));
+        const widesome = (op) => {
+            const el = all.find((x) => x.getAttribute('data-perm-scope') === 'default' && x.getAttribute('data-perm-op') === op);
+            return Boolean(el && el.checked);
+        };
+        if (widesome('upload') || widesome('deletes')) box.classList.remove('hidden');
+        else box.classList.add('hidden');
+    }
+
+    function mountPermInputChanged(el) {
+        const op = el.getAttribute('data-perm-op') || '';
+        const scope = el.getAttribute('data-perm-scope') || '';
+        const all = Array.from(document.querySelectorAll('input[data-perm-scope]'));
+        const sibling = (key) => all.find((x) => x.getAttribute('data-perm-scope') === scope && x.getAttribute('data-perm-op') === key);
+
+        if (el.checked) {
+            if (op === 'deletes') {
+                const up = sibling('upload');
+                if (up) up.checked = true;
+            }
+            if (op === 'deletes' || op === 'upload') {
+                const see = sibling('see');
+                if (see) see.checked = true;
+            }
+            mountFloorNoteSync();
+            return;
+        }
+        if (op === 'upload') {
+            const del = sibling('deletes');
+            if (del) del.checked = false;
+        }
+        if (op === 'see') {
+            const up = sibling('upload');
+            const del = sibling('deletes');
+            if (up) up.checked = false;
+            if (del) del.checked = false;
+        }
+        mountFloorNoteSync();
+    }
+
+    function mountRemoveSubject(key) {
+        const draft = readMountDraft();
+        draft.users = (draft.users || []).filter((s) => s.kind === 'default' || s.key !== key);
+        mountDraftView = draft;
+        renderMountStep1();
+    }
+
+    // ---- 第 2 步：最终权限确认 ----
+
+    function mountLevelText(computed) {
+        const parts = [computed.mount.enabled === false ? '目录已停用' : '目录已启用'];
+        parts.push(computed.writable ? '可写' : '只读（没有任何人能上传或删除）');
+        if (computed.seeLevel === 'public') parts.push('游客可直接打开');
+        else if (computed.seeLevel === 'users') parts.push('仅登录用户可打开');
+        else if (computed.anyoneSees) parts.push('仅指定对象可打开');
+        else parts.push('没有人能打开');
+        return `目录状态：${parts.join(' · ')}`;
+    }
+
+    function mountFixListHtml(fixItems) {
+        const rows = (fixItems || []).map((f) => `
+            <li class="md-fix-item">
+                <div class="md-fix-who">${esc(f.label)}</div>
+                <div class="md-fix-what">已补齐：${esc(f.addedLabels.join('、'))}</div>
+                <div class="md-fix-eff">调整后最终权限：${esc(permsText(f.effective))}</div>
+                <div class="md-fix-why">原因：${esc(f.reason)}</div>
+            </li>`).join('');
+        return `<ul class="md-fix-list">${rows}</ul>`;
+    }
+
+    // 最终生效权限一览：行是对象，列是三个操作项。
+    // 差异（有的能删、有的只能上传）在这张表里一眼可见，不用逐张卡片去对。
+    function mountMatrixHtml(computed) {
+        const rows = computed.subjects.map((s) => {
+            const cell = (op) => (s.effective[op]
+                ? `<td class="md-mx-yes${s.added.indexOf(op) >= 0 ? ' is-fixed' : ''}">✓</td>`
+                : '<td class="md-mx-no">·</td>');
+            const members = s.kind === 'group'
+                ? `<div class="md-mx-meta">组内已知成员 ${groupMemberIDs(s.id).length} 个</div>`
+                : '';
+            return `
+                <tr class="${s.added.length ? 'is-fixed' : ''}">
+                    <th class="md-mx-name">
+                        <span>${esc(s.label)}</span>
+                        ${s.added.length ? '<span class="md-fix-tag">已自动修复</span>' : ''}
+                        ${members}
+                    </th>
+                    ${cell('see')}
+                    ${cell('upload')}
+                    ${cell('deletes')}
+                </tr>`;
+        }).join('');
+
+        return `
+            <table class="md-matrix">
+                <thead>
+                    <tr>
+                        <th class="md-mx-name">对象</th>
+                        <th>浏览 / 下载</th>
+                        <th>上传 / 新建文件夹</th>
+                        <th>删除</th>
+                    </tr>
+                </thead>
+                <tbody>${rows}</tbody>
+            </table>`;
+    }
+
+    function renderMountStep2() {
+        const draft = mountDraftView || newMountDraft();
+        const computed = mountComputed || computeMountGrants(draft);
+        mountComputed = computed;
+        const fixItems = computed.fixItems || [];
+
+        const fixHtml = fixItems.length
+            ? `<div class="md-fix">
+                    <div class="md-fix-title">已自动修复 ${fixItems.length} 项权限</div>
+                    <div class="md-fix-note">登录用户必须包含游客的全部权限，所以下面这些对象被自动补齐了。</div>
+                    ${mountFixListHtml(fixItems)}
+                </div>`
+            : '<div class="md-ok-note">没有需要自动修复的权限：每个登录对象的权限都已经包含游客权限。</div>';
+
+        // 「全体登录用户」勾了上传或删除时，所有人都拿到，各族差异被抹平。
+        // 这不算自动修复（没有补谁），但必须在这里讲出来，否则用户会以为界面
+        // 不支持「一部分人只上传、另一部分人上传+删除」。
+        const floorHtml = computed.floorWide
+            ? `<div class="md-floar md-floar-step2">
+                    <div class="md-floar-note">${MOUNT_FLOOR_STEP2_NOTE}</div>
+                    <button type="button" class="gd-btn-outline" data-drawer-act="narrow-default">${MOUNT_FLOOR_ACT}</button>
+                </div>`
+            : '';
+
+        const body = `
+            <div class="md-body">
+                <div class="md-steps">
+                    <span class="md-step done">1 · 基础信息与权限</span>
+                    <span class="md-step on">2 · 确认最终权限</span>
+                </div>
+
+                <div class="md-confirm">
+                    <div class="md-confirm-head">
+                        <div class="md-confirm-name">${esc(draft.name || '（未命名）')}</div>
+                        <div class="md-confirm-path">${esc(draft.path || '（未设置路径）')}</div>
+                        <div class="md-confirm-line">${esc(mountLevelText(computed))}</div>
+                    </div>
+
+                    ${fixHtml}
+                    ${floorHtml}
+
+                    <div class="md-mx-wrap">${mountMatrixHtml(computed)}</div>
+                </div>
+            </div>
+        `;
+
+        const host = document.getElementById('mount-drawer-body');
+        if (host) {
+            host.innerHTML = body;
+            host.scrollTop = 0;
+        }
+        mountDrawerSetStep(2);
+    }
+
+    // ---- 页脚：第 1 步 -> 下一步；第 2 步 -> 确认保存（副按钮回上一步） ----
+
+    function mountFooterPrimary() {
+        if (mountStep === 1) {
+            mountGoConfirm();
+            return;
+        }
+        mountConfirmSave();
+    }
+
+    function mountFooterSecondary() {
+        if (mountStep === 2) {
+            mountBackToStep1();
+            return;
+        }
+        closeMountDrawer();
+    }
+
+    function mountGoConfirm() {
+        const draft = readMountDraft();
+        if (!draft.name) {
+            Components.toast('请填写显示名称', 'error');
+            return;
+        }
+        if (!draft.path) {
+            Components.toast('请填写系统路径', 'error');
+            return;
+        }
+        const computed = computeMountGrants(draft);
+        if (!computed.anyoneSees) {
+            Components.toast('没有任何人能访问这个目录：给游客或至少一个登录用户勾上「浏览 / 下载」', 'error');
+            return;
+        }
+        if (computed.seeLevel === 'restricted' && !computed.mount.user_ids.length) {
+            Components.toast('这个目录只对指定对象开放，但列出的用户组里没有已知成员：改用指定账号，或放开可见范围', 'error');
+            return;
+        }
+        mountDraftView = draft;
+        mountComputed = computed;
+        renderMountStep2();
+    }
+
+    function mountBackToStep1() {
+        mountComputed = null;
+        renderMountStep1();
+    }
+
+    function applyMountDraft(mount) {
+        const idx = mountEditorIndex;
+        const prev = idx < 0 ? {} : (state.mountsDraft[idx] || {});
+        const next = { ...mount, id: prev.id || mount.id || '' };
+        if (idx < 0) state.mountsDraft.push(next);
+        else state.mountsDraft[idx] = next;
+        state.systemDirty = true;
+        closeMountDrawer();
+        renderSection();
+        Components.toast('已写入草稿，记得点「保存共享目录」生效', 'success');
+    }
+
+    function mountFixModalBody(fixItems) {
+        return `
+            <p style="color:var(--fd-text-muted);font-size:13px;line-height:1.6;margin:0 0 10px;">
+                登录用户必须包含游客的全部权限。下面这些对象原来勾得比游客少，已按规则自动补齐；点「知道了，保存」就按补齐后的权限写入。
+            </p>
+            ${mountFixListHtml(fixItems)}
+        `;
+    }
+
+    function mountConfirmSave() {
+        const draft = mountDraftView || newMountDraft();
+        const computed = mountComputed || computeMountGrants(draft);
+        mountComputed = computed;
+        const fixItems = computed.fixItems || [];
+        if (!fixItems.length) {
+            applyMountDraft(computed.mount);
+            return;
+        }
+        Components.showModal('自动修复说明', mountFixModalBody(fixItems), [
+            { text: '返回修改', action: () => mountBackToStep1() },
+            { text: '知道了，保存', class: 'btn-primary', action: () => applyMountDraft(computed.mount) },
+        ]);
+    }
+
+    // 共享目录：表格只放摘要，细节在「设置」弹窗里改，避免把四组多选直接铺在页面上。
+    function renderSharesCompact() {
         const cfg = state.systemConfig;
         if (!cfg) {
             return `
                 <div class="gd-card" style="padding:32px;text-align:center;">
-                    <p style="margin:0 0 16px;color:#5f6368;">无法读取服务器配置。</p>
+                    <p style="margin:0 0 16px;color:var(--fd-text-muted);">无法读取服务器配置。</p>
                     <button class="gd-btn-outline" data-admin-action="reload-system-config">重新加载</button>
                 </div>
             `;
         }
 
-        const rows = state.mountsDraft.map((m, i) => {
-            const visibility = String(m.visibility || 'public');
-            const selectedUsers = Array.isArray(m.user_ids) ? m.user_ids : [];
-            const userOptions = (state.users || []).map((u) => `
-                <option value="${esc(u.id)}" ${selectedUsers.includes(u.id) ? 'selected' : ''}>${esc(u.username || u.email || u.id)}${u.email && u.username ? ` (${esc(u.email)})` : ''}</option>
-            `).join('');
-            return `
+        // 表格只说人话：能看到的人 / 登录用户 / 指定账号 / 不允许。
+        // 档位存的是 visible、users、granted、none，页面上不出现这些词。
+        const countList = (m, f) => (Array.isArray(m[f]) ? m[f].length : 0);
+        const levelOf = (raw, hasList) => {
+            const s = String(raw || '');
+            if (s === 'none' || s === 'users' || s === 'granted') return s;
+            if (s === 'visible' || s === 'anyone') return 'visible';
+            return hasList ? 'granted' : 'visible';
+        };
+
+        const seeLab = (m) => {
+            if (m.enabled === false) return '<span class="ms-chip warn">已停用</span>';
+            const v = String(m.visibility || 'public');
+            if (v === 'users') return '<span class="ms-chip">登录用户</span>';
+            if (v === 'restricted') return `<span class="ms-chip">指定账号 ${countList(m, 'user_ids')}</span>`;
+            return '<span class="ms-chip qu">任何人（含未登录）</span>';
+        };
+
+        // 上传上限不会窄于删除：能删的人自动能上传，这一列照此显示。
+        const levelsOf = (m) => {
+            const w = levelOf(m.write_level, countList(m, 'write_groups') + countList(m, 'write_users') > 0);
+            let c = levelOf(m.create_level, countList(m, 'create_groups') + countList(m, 'create_users') > 0);
+            if ((MOUNT_LEVEL_RANK[c] || 0) < (MOUNT_LEVEL_RANK[w] || 0)) c = w;
+            return { c: c, w: w };
+        };
+
+        const uploadLab = (m) => {
+            if (String(m.mode || 'ro') !== 'rw') return '<span class="ms-chip">不允许</span>';
+            const lv = levelsOf(m);
+            if (lv.c === 'none') return '<span class="ms-chip">不允许</span>';
+            if (lv.c === 'visible') return '<span class="ms-chip qu">所有能看到的人</span>';
+            if (lv.c === 'users') return '<span class="ms-chip">登录用户</span>';
+            if (lv.w === 'granted') return '<span class="ms-chip on">与删除名单相同</span>';
+            return `<span class="ms-chip on">指定账号 ${countList(m, 'create_groups') + countList(m, 'create_users')}</span>`;
+        };
+
+        const deleteLab = (m) => {
+            if (String(m.mode || 'ro') !== 'rw') return '<span class="ms-chip">不允许</span>';
+            const lv = levelsOf(m);
+            if (lv.w === 'none') return '<span class="ms-chip">不允许</span>';
+            if (lv.w === 'visible') return '<span class="ms-chip qu">所有能看到的人</span>';
+            if (lv.w === 'users') return '<span class="ms-chip">登录用户</span>';
+            return `<span class="ms-chip on">指定账号 ${countList(m, 'write_groups') + countList(m, 'write_users')}</span>`;
+        };
+
+        const rows = state.mountsDraft.map((m, i) => `
             <tr>
-                <td><input class="gd-input" data-mount-index="${i}" data-mount-field="name" value="${esc(m.name || '')}" placeholder="例如：公共资料"></td>
-                <td><input class="gd-input" data-mount-index="${i}" data-mount-field="path" value="${esc(m.path || '')}" placeholder="例如：D:\\共享资料"></td>
                 <td>
-                    <select class="gd-input" data-mount-index="${i}" data-mount-field="mode">
-                        <option value="ro" ${String(m.mode || 'ro') !== 'rw' ? 'selected' : ''}>只读</option>
-                        <option value="rw" ${String(m.mode) === 'rw' ? 'selected' : ''}>读写</option>
-                    </select>
+                    <div class="ms-name">${esc(m.name || '（未命名）')}</div>
+                    <div class="ms-path" title="${esc(m.path || '')}">${esc(m.path || '（未设置路径）')}</div>
                 </td>
-                <td>
-                    <select class="gd-input" data-mount-index="${i}" data-mount-field="visibility">
-                        <option value="public" ${visibility === 'public' ? 'selected' : ''}>公开所有人</option>
-                        <option value="users" ${visibility === 'users' ? 'selected' : ''}>仅登录用户</option>
-                        <option value="restricted" ${visibility === 'restricted' ? 'selected' : ''}>指定用户</option>
-                    </select>
-                </td>
-                <td style="text-align:center;">
-                    <input type="checkbox" data-mount-index="${i}" data-mount-field="enabled" ${m.enabled ? 'checked' : ''}>
-                </td>
-                <td style="text-align:right;">
+                <td>${seeLab(m)}</td>
+                <td>${uploadLab(m)}</td>
+                <td>${deleteLab(m)}</td>
+                <td class="ms-mid"><input type="checkbox" data-mount-index="${i}" data-mount-field="enabled" ${m.enabled ? 'checked' : ''}></td>
+                <td class="ms-end">
+                    <button class="gd-btn-outline" data-admin-action="mount-edit" data-index="${i}">设置</button>
                     <button class="gd-btn-outline" data-admin-action="mount-remove" data-index="${i}">删除</button>
                 </td>
-            </tr>
-            ${visibility === 'restricted' ? `
-            <tr>
-                <td colspan="6" style="padding-top:0;">
-                    <div style="display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap;">
-                        <span style="font-size:13px;color:#5f6368;padding-top:8px;">可访问用户：</span>
-                        <select multiple class="gd-input" data-mount-index="${i}" data-mount-field="user_ids" style="width:300px;max-width:100%;min-height:88px;">
-                            ${userOptions || '<option disabled>还没有其他用户</option>'}
-                        </select>
-                        <span style="font-size:12px;color:#5f6368;padding-top:8px;">按住 Ctrl / ⌘ 可多选，只有选中的账号能看到这个目录。</span>
-                    </div>
-                </td>
-            </tr>` : ''}
-        `;
-        }).join('');
+            </tr>`).join('');
 
         return `
-            <div class="gd-storage-container" style="max-width: 1100px;">
-                <div class="gd-card" style="padding:24px;margin-bottom:24px;">
-                    <h3 style="margin:0 0 6px;font-size:16px;">公共访问地址</h3>
-                    <p style="margin:0 0 14px;color:#5f6368;font-size:14px;">未登录访客可以直接打开这个地址浏览和下载已发布的目录，无需账号。</p>
-                    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-                        <code style="background:#f1f3f4;padding:8px 12px;border-radius:8px;font-size:13px;">${esc(publicShareURL())}</code>
-                        <button class="gd-btn-outline" data-admin-action="copy-public-url">复制链接</button>
-                        <a class="gd-btn-outline" href="/public" target="_blank" rel="noopener" style="text-decoration:none;">打开看看</a>
+            <div class="ad-wrap">
+                <div class="ad-head">
+                    <div>
+                        <p class="ad-note">直接挂载系统中的文件夹。三列权限从粗到细：谁能看到是基础（看不到的人拿不到任何权限），谁能上传（新建文件夹也算上传），谁能删除。能删除的人自动能上传，所以上传范围不会比删除范围更窄。</p>
                     </div>
+                    <button class="gd-btn-primary" data-admin-action="mount-add">添加目录</button>
                 </div>
 
-                <div class="gd-card" style="padding:24px;margin-bottom:24px;">
-                    <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:8px;">
-                        <div>
-                            <h3 style="margin:0 0 6px;font-size:16px;">共享目录</h3>
-                            <p style="margin:0;color:#5f6368;font-size:14px;">直接挂载系统中的文件夹。可见范围决定谁能看到：公开所有人（含未登录）、仅登录用户、或指定用户。权限决定只读还是可上传、新建文件夹和删除。</p>
-                        </div>
-                        <button class="gd-btn-outline" data-admin-action="mount-add">添加目录</button>
-                    </div>
-
-                    <style>
-                        .shares-table { width: 100%; table-layout: fixed; }
-                        .shares-table th, .shares-table td { vertical-align: middle; padding: 9px 8px; }
-                        .shares-table .gd-input { width: 100%; min-width: 0; box-sizing: border-box; padding: 7px 9px; }
-                        .shares-table col.c-name { width: 132px; }
-                        .shares-table col.c-mode { width: 88px; }
-                        .shares-table col.c-vis { width: 128px; }
-                        .shares-table col.c-enabled { width: 46px; }
-                        .shares-table col.c-actions { width: 66px; }
-                        .shares-table .gd-btn-outline { padding: 6px 10px; }
-                    </style>
-                    <div class="gd-table-container" style="margin-top:16px;overflow-x:auto;">
-                        <table class="gd-clean-table shares-table">
-                            <colgroup>
-                                <col class="c-name"><col><col class="c-mode"><col class="c-vis"><col class="c-enabled"><col class="c-actions">
-                            </colgroup>
+                <div class="ms-card">
+                    <div class="ms-table-wrap">
+                        <table class="ms-table">
                             <thead>
                                 <tr>
-                                    <th>显示名称</th>
-                                    <th>系统路径</th>
-                                    <th>权限</th>
-                                    <th>可见范围</th>
-                                    <th style="text-align:center;">启用</th>
-                                    <th></th>
+                                    <th>名称 / 路径</th>
+                                    <th>谁能看到</th>
+                                    <th>谁能上传</th>
+                                    <th>谁能删除</th>
+                                    <th class="ms-mid">启用</th>
+                                    <th class="ms-end">操作</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                ${rows || `<tr><td colspan="6" style="padding:24px;text-align:center;color:#5f6368;">还没有共享目录，点击“添加目录”开始。</td></tr>`}
+                                ${rows || '<tr><td colspan="6" class="ms-empty">还没有共享目录，点「添加目录」开始。</td></tr>'}
                             </tbody>
                         </table>
                     </div>
-
-                    <div style="display:flex;align-items:center;gap:12px;margin-top:20px;flex-wrap:wrap;">
+                    <div class="ms-foot">
                         <button class="gd-btn-primary" id="system-save-btn" data-admin-action="system-save" ${state.systemDirty ? '' : 'disabled'}>保存共享目录</button>
-                        <span id="system-config-status" style="font-size:13px;color:#d93025;"></span>
+                        <span id="system-config-status" class="ad-note"></span>
                     </div>
                 </div>
 
-                <div class="gd-card" style="padding:24px;">
-                    <h3 style="margin:0 0 6px;font-size:16px;">服务器配置</h3>
-                    <p style="margin:0 0 16px;color:#5f6368;font-size:14px;">配置文件：<code>${esc(cfg.config_path || '')}</code></p>
-                    <div style="display:flex;gap:20px;flex-wrap:wrap;align-items:flex-end;">
-                        <div class="gd-input-group" style="max-width:200px;">
-                            <label>端口</label>
-                            <input class="gd-input" type="number" min="1" max="65535" data-system-field="port" value="${Number(cfg.port) || 8080}">
-                        </div>
+                <div class="ms-card">
+                    <div class="ms-line">
+                        <code class="ms-code">${esc(publicShareURL())}</code>
+                        <button class="gd-btn-outline" data-admin-action="copy-public-url">复制链接</button>
+                        <a class="gd-btn-outline" href="/public" target="_blank" style="text-decoration:none;">打开看看</a>
+                    </div>
+                    <p class="ad-note" style="margin-top:10px;">未登录访客可以直接打开这个地址浏览和下载已发布的目录，无需账号。</p>
+                </div>
+
+                <div class="ms-card">
+                    <h3 class="ad-title">服务器配置</h3>
+                    <p class="ad-note">配置文件：<code>${esc(cfg.config_path || '')}</code></p>
+                    <div class="ms-line" style="margin-top:12px;">
+                        <label class="ms-key" for="ms-port">端口</label>
+                        <input class="gd-input ms-port" id="ms-port" type="number" min="1" max="65535" data-system-field="port" value="${Number(cfg.port) || 8080}">
                         <button class="gd-btn-outline" data-admin-action="restart-server">保存并重启服务</button>
                     </div>
-                    <p style="margin:14px 0 0;font-size:12px;color:#5f6368;">重启会短暂中断正在进行的上传和下载，页面会在服务恢复后自动刷新。也可以直接编辑配置文件后重启。</p>
+                    <p class="ad-note" style="margin-top:10px;">重启会短暂中断正在进行的上传和下载，页面会在服务恢复后自动刷新。也可以直接编辑配置文件后重启。</p>
                 </div>
             </div>
         `;
@@ -2109,10 +3173,22 @@ const AdminPanel = (() => {
                             <h2 id="admin-page-title"></h2>
                         </div>
                     </div>
+                    <div class="admin-header-right">
+                        <button class="gd-btn-outline admin-header-btn" id="admin-promt-btn">生成提示词</button>
+                        <button class="gd-btn-outline admin-header-btn" id="admin-json-btn">根据 JSON 完成配置</button>
+                    </div>
                 </header>
                 <div id="admin-section-root"></div>
             </div>
         `;
+
+        // The header lives outside #admin-section-root, so its two page-wide
+        // buttons are bound here (this shell is rebuilt on every load, never on
+        // a plain re-render of the section).
+        const promtBtn = document.getElementById('admin-promt-btn');
+        if (promtBtn) promtBtn.addEventListener('click', () => openPromtWindow());
+        const jsonBtn = document.getElementById('admin-json-btn');
+        if (jsonBtn) jsonBtn.addEventListener('click', () => openJsonApplyModal());
     }
 
     function getSectionRoot() {
@@ -2136,6 +3212,11 @@ const AdminPanel = (() => {
         const root = getSectionRoot();
         if (!root) return;
 
+        // The section is redrawn from scratch, so keep the reading position:
+        // otherwise a click deep down the page looks like a reload.
+        const scrolHost = document.getElementById('content-area');
+        const keepTop = scrolHost ? Number(scrolHost.scrollTop || 0) : 0;
+
         const titleEl = document.getElementById('admin-page-title');
         if (titleEl) titleEl.textContent = sectionTitle(state.section);
 
@@ -2152,12 +3233,16 @@ const AdminPanel = (() => {
         } else if (state.section === 'security') {
             root.innerHTML = renderSecuritySection();
         } else if (state.section === 'shares') {
-            root.innerHTML = renderSharesSection();
+            root.innerHTML = renderSharesCompact();
         } else {
             root.innerHTML = renderSettingsSection();
         }
 
         bindSectionEvents();
+
+        if (scrolHost && keepTop > 0) {
+            scrolHost.scrollTop = keepTop;
+        }
     }
 
     async function load(section = 'dashboard') {
@@ -2305,6 +3390,17 @@ const AdminPanel = (() => {
         }
     }
 
+    function inviteGroupOptionsHtml() {
+        const groups = Array.isArray(state.groups) ? state.groups : [];
+        if (!groups.length) {
+            return `<option value="default-group">${I18n.t("Default user group")}</option>`;
+        }
+        return groups.map((g) => {
+            const count = (g.permissions || []).length;
+            return `<option value="${esc(g.id)}">${esc(g.name)}（${count} 项权限）</option>`;
+        }).join('');
+    }
+
     function openInviteModal() {
         const pending = state.invites.filter((x) => x.status === 'pending');
         const body = `
@@ -2313,12 +3409,9 @@ const AdminPanel = (() => {
                     <label class="modal-label" for="invite-email">${I18n.t("E-mail")}</label>
                     <input id="invite-email" class="admin-input" type="email" placeholder="name@company.com">
 
-                    <label class="modal-label" for="invite-role">${I18n.t("Role")}</label>
-                    <select id="invite-role" class="admin-input">
-                        <option value="user">${I18n.t("User")}</option>
-                        <option value="admin">${I18n.t("Admin")}</option>
-                        <option value="guest">${I18n.t("Guest")}</option>
-                    </select>
+                    <label class="modal-label" for="invite-group">用户组</label>
+                    <select id="invite-group" class="admin-input">${inviteGroupOptionsHtml()}</select>
+                    <p class="modal-hint" style="color:#5f6368;font-size:12px;line-height:1.45;margin:0 0 8px;">新用户加入该组，并继承该组的全部权限。可在“用户组”页新建或修改用户组。</p>
 
                     <label class="modal-label" for="invite-quota">${I18n.t("Quota")}</label>
                     <select id="invite-quota" class="admin-input">${quotaOptionsHtml(10)}</select>
@@ -2335,7 +3428,7 @@ const AdminPanel = (() => {
                         <div class="invite-row">
                             <div class="invite-row-main">
                                 <span class="invite-row-email">${esc(p.email)}</span>
-                                <span class="invite-row-meta">${esc(I18n.label(p.role || 'user', (p.role || 'user').toUpperCase()))} • ${esc(String(p.quota || 10))} GB</span>
+                                <span class="invite-row-meta">${esc(groupNameOf(p.group_id))} • ${esc(String(p.quota || 10))} GB</span>
                             </div>
                             <div class="invite-row-actions">
                                 <button class="link-btn invite-action-btn" data-invite-action="copy" data-idx="${idx}">${I18n.t("Copy Link")}</button>
@@ -2356,11 +3449,15 @@ const AdminPanel = (() => {
                 close: false,
                 action: async () => {
                     const email = String(document.getElementById('invite-email')?.value || '').trim();
-                    const role = String(document.getElementById('invite-role')?.value || 'user');
+                    const groupId = String(document.getElementById('invite-group')?.value || '').trim();
                     const quota = Math.max(1, asNumber(document.getElementById('invite-quota')?.value, 10));
                     const message = String(document.getElementById('invite-message')?.value || '').trim();
                     if (!email || !email.includes('@')) {
                         Components.toast(I18n.t("Valid e-mail is required"), 'error');
+                        return;
+                    }
+                    if (!groupId) {
+                        Components.toast('请选择用户组（可先在“用户组”页新建）', 'error');
                         return;
                     }
                     const actionBtn = Array.from(document.querySelectorAll('.modal-footer .btn'))
@@ -2372,7 +3469,7 @@ const AdminPanel = (() => {
                     try {
                         const eCfg = state.settingsDraft?.email || {};
                         const invite = await API.admin.createInvite({
-                            role,
+                            group_id: groupId,
                             max_uses: 1,
                             quota_bytes: quota * 1073741824,
                             email,
@@ -2392,7 +3489,7 @@ const AdminPanel = (() => {
                         state.invites.push(mapInviteRecord({
                             ...invite,
                             email,
-                            role,
+                            group_id: groupId,
                             quota_bytes: quota * 1073741824,
                         }));
                         
@@ -2483,7 +3580,7 @@ const AdminPanel = (() => {
                         API.admin.resendInvite({
                             email: row.email,
                             code: row.code,
-                            role: row.role || 'user',
+                            group_id: row.group_id || '',
                             quota_bytes: (Number(row.quota || 10) * 1073741824),
                             message: row.message || '',
                             smtp_server: eCfg.smtp_server || '',
@@ -2517,6 +3614,387 @@ const AdminPanel = (() => {
         }, 0);
     }
 
+    // -----------------------------------------------------------------
+    // 每个页面都有的两个功能：
+    //   1. 生成提示词 —— 把当前平台的真实状态（用户组、账号、共享目录、
+    //      公共共享文件列表、服务器设置、硬规则）拼成一段可直接贴给 AI 的
+    //      提示词，AI 问清基础信息后输出一份 JSON 配置。
+    //   2. 根据 JSON 完成配置 —— 粘回那段 JSON，先预演（dry run）看计划与
+    //      冲突，再真正应用。
+    // -----------------------------------------------------------------
+
+    const PROMT_SECTION_HINTS = {
+        dashboard: '总览页：适合一次规划「用户组 + 账号 + 共享目录」的整体方案。',
+        users: '账号页：重点是新建账号、账号归属哪个用户组、配额与停用。',
+        groups: '用户组页：重点是用户组的权限组合，以及哪些账号属于它。',
+        storage: '存储页：重点是配额、回收站与重复文件清理。',
+        activity: '动态页：重点是查看谁在什么时候做了什么。',
+        security: '安全页：重点是双因子、IP 白名单/黑名单与会话。',
+        shars: '共享目录页：重点是三列权限——谁能看到（基础）、谁能上传、谁能删除，以及端口。',
+        settings: '设置页：重点是 general/email/storage/backup/appearance/security 六组设置。',
+    };
+
+    function promtCell(value) {
+        const text = String(value === undefined || value === null ? '' : value);
+        return text === '' ? '—' : text;
+    }
+
+    async function collectPromtContext() {
+        const snap = await API.admin.configSnapshot();
+        const mounts = Array.isArray(snap.mounts) ? snap.mounts : [];
+        const listings = [];
+        for (const mount of mounts) {
+            let entries = [];
+            // Only list a mount that is switched on.
+            if (mount.enabled) {
+                const res = await API.mounts.listDir(mount.id, '').catch(() => null);
+                entries = Array.isArray(res?.entries) ? res.entries : [];
+            }
+            listings.push({ mount, entries: entries.slice(0, 20), total: entries.length });
+        }
+        return { snap, listings, at: nowISO() };
+    }
+
+    function mountGrantsLabel(mount, kindLabel, prefix) {
+        const groups = Array.isArray(mount[`${prefix}_groups`]) ? mount[`${prefix}_groups`] : [];
+        const users = Array.isArray(mount[`${prefix}_users`]) ? mount[`${prefix}_users`] : [];
+        if (!groups.length && !users.length) return `${kindLabel}：无`;
+        return `${kindLabel}：组 ${groups.length ? groups.join('、') : '无'}；用户 ${users.length ? users.length + ' 个' : '无'}`;
+    }
+
+    // One readable sentence for one of the two grant levels of a mount. Mirrors
+    // what the shares table shows, so the promt and the page never disagree.
+    function promtLevelLabel(mount, prefix) {
+        if (String(mount.mode || 'ro') !== 'rw') return '不允许（只读目录）';
+        const level = levelOfGrants(mount, prefix);
+        if (level === 'none') return '不允许';
+        if (level === 'visible') return '所有能看到的人';
+        if (level === 'users') return '登录用户';
+        const groups = Array.isArray(mount[`${prefix}_groups`]) ? mount[`${prefix}_groups`] : [];
+        const users = Array.isArray(mount[`${prefix}_users`]) ? mount[`${prefix}_users`] : [];
+        return `指定账号 ${groups.length + users.length} 个`;
+    }
+
+    function levelOfGrants(mount, prefix) {
+        const raw = String(mount[`${prefix}_level`] || '').toLowerCase();
+        const groups = Array.isArray(mount[`${prefix}_groups`]) ? mount[`${prefix}_groups`] : [];
+        const users = Array.isArray(mount[`${prefix}_users`]) ? mount[`${prefix}_users`] : [];
+        if (raw === 'none' || raw === 'users' || raw === 'granted') return raw;
+        if (raw === 'visible' || raw === 'anyone') return 'visible';
+        return groups.length || users.length ? 'granted' : 'visible';
+    }
+
+    function buildPromtText(context) {
+        const snap = context.snap || {};
+        const groups = Array.isArray(snap.groups) ? snap.groups : [];
+        const users = Array.isArray(snap.users) ? snap.users : [];
+        const invites = Array.isArray(snap.invites) ? snap.invites : [];
+        const capabalities = Array.isArray(snap.capabilities) ? snap.capabilities : [];
+        // A fresh instance has never saved anything, so the snapshot carries an
+        // empty settings object. Read it through the same defaults the panel
+        // shows, otherwise the promt is silent about every seting and the AI has
+        // to invent quota/registration/trash values.
+        const settings = deepMerge(clone(DEFAULT_SETTINGS), snap.settings || {});
+        const out = [];
+
+        out.push('# 任务：为 FreeDrive 生成一份可直接应用的 JSON 配置');
+        out.push('');
+        out.push('你是一名熟悉 FreeDrive 管理后台的助手。请先读完下面的「平台现状」与「平台规则」，');
+        out.push('再用最少的提问补齐信息，检查配置是否与平台冲突，最后**只输出一份 JSON**。');
+        out.push('');
+        out.push(`> 现状由服务器实时导出：${context.at}`);
+        out.push(`> 生成时的后台页面：${state.section || 'dashboard'}`);
+        out.push(`> 页面提示：${PROMT_SECTION_HINTS[state.section] || PROMT_SECTION_HINTS.dashboard}`);
+        out.push('');
+
+        out.push('## 一、平台现状');
+        out.push('');
+        out.push('### 1. 权限（capability）目录 —— 只能使用这些 id');
+        for (const c of capabalities) {
+            out.push(`- \`${c.id}\` —— ${c.label || ''}`);
+        }
+        out.push('');
+        out.push(`（默认用户组 id：\`${snap_default(snap)}\`；\`admin\` 角色隐含全部权限）`);
+
+        out.push('');
+        out.push('### 2. 用户组（账号加入某组就继承该组全部权限）');
+        if (!groups.length) {
+            out.push('- 目前还没有自定义用户组。');
+        } else {
+            out.push('| 用户组 | id | 权限 | 成员数 |');
+            out.push('| --- | --- | --- | --- |');
+            for (const g of groups) {
+                out.push(`| ${promtCell(g.name)} | \`${promtCell(g.id)}\` | ${(g.permissions || []).join('、') || '—'} | ${g.user_count || 0} |`);
+            }
+        }
+
+        out.push('');
+        out.push('### 3. 账号（共 ' + users.length + ' 个）');
+        if (!users.length) {
+            out.push('- 目前还没有账号。');
+        } else {
+            out.push('| 邮箱 | 用户名 | 角色 | 用户组 | 配额 | 状态 |');
+            out.push('| --- | --- | --- | --- | --- | --- |');
+            for (const u of users.slice(0, 60)) {
+                out.push(`| ${promtCell(u.email)} | ${promtCell(u.username)} | ${promtCell(u.role)} | ${promtCell(u.group_name)} | ${u.quota_gb || 0} GB | ${u.suspended ? '已停用' : '正常'} |`);
+            }
+            if (users.length > 60) out.push(`（只列出前 60 个，其余 ${users.length - 60} 个未展开）`);
+        }
+
+        out.push('');
+        out.push('### 4. 待处理的邀请链接（共 ' + invites.length + ' 条）');
+        if (!invites.length) {
+            out.push('- 目前没有待处理邀请。');
+        } else {
+            for (const inv of invites.slice(0, 20)) {
+                out.push(`- ${promtCell(inv.email)} —— 用户组 ${promtCell(inv.group_id)}，可用 ${inv.max_uses || 1} 次，已用 ${inv.used_count || 0} 次`);
+            }
+        }
+
+        out.push('');
+        out.push('### 5. 共享目录与公共共享文件列表');
+        if (!context.listings.length) {
+            out.push('- 目前没有配置共享目录。');
+        } else {
+            for (const item of context.listings) {
+                const m = item.mount;
+                out.push('');
+                out.push(`#### ${promtCell(m.name)}${m.enabled ? '' : '（已停用）'}`);
+                out.push(`- 路径：\`${promtCell(m.path)}\``);
+                out.push(`- 模式：${m.mode === 'rw' ? 'rw（可写）' : 'ro（只读）'}　可见范围：${{ public: 'public（公开所有人）', users: 'users（仅登录用户）', restricted: 'restricted（指定用户）' }[m.visibility] || promtCell(m.visibility)}`);
+                out.push(`- 可见用户：${(Array.isArray(m.user_ids) && m.user_ids.length) ? m.user_ids.length + ' 个' : '不受限'}`);
+                out.push(`- 可上传：${promtLevelLabel(m, 'create')}`);
+                out.push(`- 可删除：${promtLevelLabel(m, 'write')}`);
+                if (item.total) {
+                    out.push(`- 顶层条目（共 ${item.total} 个，列出前 ${item.entries.length} 个）：${item.entries.map((e) => e.name + (e.is_dir ? '/' : '')).join('、')}`);
+                } else {
+                    out.push('- 顶层条目：空');
+                }
+            }
+        }
+
+        out.push('');
+        out.push('### 6. 服务器设置（当前生效值）');
+        out.push(`- 端口：${snap_int(snap)}　语言：${promtCell(snap.language)}　配置文件：\`${promtCell(snap.config_path)}\``);
+        for (const key of ['general', 'email', 'storage', 'backup', 'appearance', 'security']) {
+            const block = settings[key];
+            if (!block) continue;
+            out.push(`- \`${key}\`：${JSON.stringify(block)}`);
+        }
+
+        out.push('');
+        out.push('## 二、平台规则（硬约束，违反必须指出来）');
+        out.push('');
+        out.push('1. 用户组名唯一；`permissions` 只能取上面 5 个权限 id 中的值，顺序无关。');
+        out.push('2. 账号必须有邮箱；用户名在平台内唯一（不区分大小写）；不填 `password` 时服务器会生成一个强密码并在响应里回传。');
+        out.push('3. 账号的权限 = 所属用户组的权限 ∪ `extra_permissions`；`admin` 角色等于全部权限。');
+        out.push('4. 共享目录：`mode` 只能 `ro` 或 `rw`；`visibility` 只能 `public`、`users`、`restricted`。');
+        out.push('5. 共享目录的 `create_level`（谁能上传）与 `write_level`（谁能删除）只能取 `none`、`visible`、`users`、`granted`。`visible` 就是「所有能看到这个目录的人」，`users` 是「仅登录用户」，`granted` 是「只看 `create_groups`/`create_users`、`write_groups`/`write_users` 名单」。');
+        out.push('6. 共享目录的权限是层层包含的：先 `visibility`（谁能看到），再 `create_level`（谁能上传），最后 `write_level`（谁能删除）。能删除的人自动能上传，所以 `create_level` 不能比 `write_level` 更窄；名单里的人在 `restricted` 下会自动并入可见名单。');
+        out.push('7. 共享目录设为 `restricted` 时必须至少给一个用户（`user_ids`，或 `write_users`/`create_users` 会自动并入可见名单）。');
+        out.push('8. 共享目录为 `ro` 时不能带可写/可上传名单，`create_level` 与 `write_level` 都是 `none`；路径必须是服务器上已存在的文件夹；名称不超过 80 字。');
+        out.push('9. 每个共享目录的名单上限：组 100 个、用户 500 个。');
+        out.push('10. 共享目录改动要重启服务后才生效；端口必须是 1-65535。');
+        out.push('11. `settings` 只接受 `general`、`email`、`storage`、`backup`、`appearance`、`security` 六个分组，并且每个分组要**整块**提交（服务器按组浅合并）。');
+        out.push('12. 登录可以用邮箱，也可以用用户名（都不分区大小写）。');
+
+        out.push('');
+        out.push('## 三、工作流程');
+        out.push('');
+        out.push('1. 先用不超过 5 个问题向用户确认基础信息：要做什么、账号加入哪个用户组、是否需要访问某个共享目录/文件夹、配额多少、是否需要邀请链接而不是直接建号。');
+        out.push('2. 拿上面的现状逐条对照第「二、平台规则」：重名、组不存在、路径不存在、权限越界、restricted 没有用户……把冲突写成清单，并给出修正后的做法。');
+        out.push('3. 用户确认后，**只输出一个 ```json 代码块**，不要多余解释文字。');
+
+        out.push('');
+        out.push('## 四、JSON 格式（顶层键都是可选的，按需给）');
+        out.push('');
+        out.push('```json');
+        out.push('{');
+        out.push('  "groups":  [{ "name": "财务组", "description": "只读财务资料", "permissions": ["file.upload", "folder.create"] }],');
+        out.push('  "users":   [{ "email": "a@b.com", "username": "alice", "password": "可选", "role": "user", "group": "财务组", "quota_gb": 20, "extra_permissions": ["share.link"], "suspended": false }],');
+        out.push('  "invites": [{ "email": "b@b.com", "group": "财务组", "max_uses": 1, "quota_gb": 10 }],');
+        out.push('  "mounts":  [{ "name": "财务共享", "path": "D:\\\\财务", "mode": "rw", "visibility": "restricted", "enabled": true, "user_ids": ["alice"], "create_level": "users", "write_level": "granted", "write_groups": ["财务组"], "write_users": [], "create_groups": [], "create_users": [] }],');
+        out.push('  "settings": { "general": { "default_quota_gb": 20 } }');
+        out.push('}');
+        out.push('```');
+        out.push('');
+        out.push('- `group` 可以填用户组 id、用户组名，或留空表示默认用户组。');
+        out.push('- `user_ids` / `write_users` / `create_users` 可以填邮箱、用户名或用户 id。');
+        out.push('- `write_groups` / `create_groups` 可以填用户组名或用户组 id。');
+        out.push('- `create_level` 是「谁能上传」的档位，`write_level` 是「谁能删除」的档位；两者只影响 `mode` 为 `rw` 的目录。省略时按名单是否为空推断（有名单即 `granted`，没有即 `visible`）。');
+        out.push('- 想表达「所有能看到的人都能上传」，就写 `"create_level": "visible"` 并且不写 `create_groups`/`create_users`；只给某些账号删改权限，就写 `"write_level": "granted"` 并把它们放进 `write_groups`/`write_users`。');
+        out.push('- 顶层键的处理顺序是 groups → users → invites → mounts → settings，所以可以「先建组、再用组建号」。');
+
+        return out.join('\n');
+    }
+
+    function snap_default(snap) {
+        return snap && snap.group_default_id ? snap.group_default_id : 'default-group';
+    }
+
+    function snap_int(snap) {
+        return snap && snap.port ? snap.port : '';
+    }
+
+    function promtHtml(text) {
+        return `<textarea id="admin-promt-text" style="width:100%;height:44vh;min-height:240px;padding:12px;border-radius:6px;border:1px solid #dadce0;background:#fbfbfc;color:#202124;font-size:12px;font-family:ui-monospace,'Consoals',monospace;line-height:1.55;resize:vertical;outline:none;box-sizing:border-box;" spellcheck="false">${esc(text)}</textarea>`;
+    }
+
+    async function openPromtWindow() {
+        let text = '';
+        try {
+            const context = await collectPromtContext();
+            text = buildPromtText(context);
+        } catch (err) {
+            Components.toast(I18n.error(err?.message) || '生成提示词失败，请稍后重试', 'error');
+            return;
+        }
+
+        Components.showModal('生成提示词（复制后贴给 AI）', `
+            <p style="color:var(--fd-text-muted);font-size:13px;line-height:1.6;margin:0 0 10px;">
+                下面这段把平台的真实状态（用户组、账号、共享目录、公共共享文件列表、服务器设置与硬规则）都带上了。
+                复制给 AI 后，它会先问你要做的具体事项，判断是否与平台冲突，最后给出可以直接贴回来的 JSON。
+            </p>
+            ${promtHtml(text)}
+        `, [
+            { text: '关闭', action: () => {} },
+            { text: '下载为文件', action: () => downloadTextFile(text, `freedrive-promt-${Date.now()}.md`, 'text/markdown') },
+            {
+                text: '复制提示词',
+                class: 'btn-primary',
+                close: false,
+                action: async () => {
+                    try {
+                        await Components.copyText(text);
+                        Components.toast('提示词已复制到剪贴板', 'success');
+                    } catch {
+                        Components.toast('复制失败，请把文本框内容全选后手动复制', 'error');
+                    }
+                },
+            },
+        ]);
+    }
+
+    function jsonApplyResultHtml(result) {
+        if (!result) return '';
+        const errors = Array.isArray(result.errors) ? result.errors : [];
+        const plan = Array.isArray(result.plan) ? result.plan : [];
+        const applied = Array.isArray(result.applied) ? result.applied : [];
+        const warnings = Array.isArray(result.warnings) ? result.warnings : [];
+        const generated = result.generated || {};
+        const blocks = [];
+
+        if (errors.length) {
+            blocks.push(`<div style="margin:0 0 12px;padding:10px 12px;border-radius:6px;background:#fce8e6;color:#d93025;">
+                <strong>有 ${errors.length} 处问题，未写入任何修改</strong>
+                <ul style="margin:6px 0 0 18px;font-size:13px;line-height:1.7;">${errors.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>
+            </div>`);
+        } else {
+            blocks.push(`<div style="margin:0 0 12px;padding:10px 12px;border-radius:6px;background:#e6f4ea;color:#188038;">
+                <strong>${result.dry_run ? '预演通过（本次没有写入任何内容）' : '已应用'}</strong>
+            </div>`);
+        }
+
+        if (plan.length) {
+            blocks.push(`<div style="margin:0 0 12px;">
+                <strong style="font-size:13px;">执行计划</strong>
+                <ol style="margin:6px 0 0 18px;font-size:13px;line-height:1.7;">${plan.map((p) => `<li>${esc(p)}</li>`).join('')}</ol>
+            </div>`);
+        }
+
+        if (applied.length) {
+            blocks.push(`<div style="margin:0 0 12px;">
+                <strong style="font-size:13px;">已完成</strong>
+                <ul style="margin:6px 0 0 18px;font-size:13px;line-height:1.7;">${applied.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>
+            </div>`);
+        }
+
+        const generatedEmails = Object.keys(generated);
+        if (generatedEmails.length) {
+            blocks.push(`<div style="margin:0 0 12px;padding:10px 12px;border-radius:6px;background:#fef6e2;color:#8a5b00;">
+                <strong>服务器自动生成的密码（请立刻转给用户，离开本页后不再显示）</strong>
+                <ul style="margin:6px 0 0 18px;font-size:13px;line-height:1.7;">${generatedEmails.map((e) => `<li>${esc(e)}：<code>${esc(generated[e])}</code></li>`).join('')}</ul>
+            </div>`);
+        }
+
+        if (warnings.length) {
+            blocks.push(`<div style="margin:0 0 12px;font-size:13px;color:var(--fd-text-muted);">
+                ${warnings.map((w) => `<p style="margin:0 0 4px;">· ${esc(w)}</p>`).join('')}
+            </div>`);
+        }
+
+        if (result.restart_required) {
+            blocks.push(`<div style="margin:0 0 12px;padding:10px 12px;border-radius:6px;background:#eef2ff;color:#1a4fbb;">
+                共享目录/端口有改动，需要重启服务后才生效。
+            </div>`);
+        }
+
+        return blocks.join('');
+    }
+
+    async function runConfigApply(text, dryRun) {
+        const status = document.getElementById('admin-json-status');
+        const resultBox = document.getElementById('admin-json-result');
+        let payload = null;
+        try {
+            payload = JSON.parse(text);
+        } catch (err) {
+            if (status) status.innerHTML = `<span style="color:#d93025;">JSON 解析失败：${esc(err.message)}</span>`;
+            return;
+        }
+        if (!payload || typeof payload !== 'object') {
+            if (status) status.innerHTML = '<span style="color:#d93025;">JSON 顶层必须是一个对象</span>';
+            return;
+        }
+        // Both shapes are accepted: {"config": {...}, "dry_run": true} and the
+        // bare config object an AI usually prints.
+        const body = payload.config ? payload : { config: payload };
+        body.dry_run = Boolean(dryRun);
+
+        if (status) status.innerHTML = '<span style="color:var(--fd-text-muted);">正在提交…</span>';
+        try {
+            const result = await API.admin.applyConfig(body);
+            if (resultBox) resultBox.innerHTML = jsonApplyResultHtml(result);
+            if (status) status.innerHTML = '';
+            const ok = result && result.ok;
+            Components.toast(ok ? (dryRun ? '预演通过，未写入任何修改' : '配置已应用') : '配置有问题，见下方清单', ok ? 'success' : 'error');
+        } catch (err) {
+            const data = err?.data || null;
+            if (resultBox && data) resultBox.innerHTML = jsonApplyResultHtml(data);
+            if (status) status.innerHTML = `<span style="color:#d93025;">${esc(I18n.error(err?.message) || '提交失败')}</span>`;
+        }
+    }
+
+    function openJsonApplyModal() {
+        Components.showModal('根据 JSON 完成配置', `
+            <p style="color:var(--fd-text-muted);font-size:13px;line-height:1.6;margin:0 0 10px;">
+                把 AI 给出的 JSON 贴在这里。先点「预演」只会返回「会做什么、和什么冲突」，不会写任何数据；确认无误再点「应用」。
+            </p>
+            <textarea id="admin-json-text" style="width:100%;height:32vh;min-height:180px;padding:12px;border-radius:6px;border:1px solid #dadce0;background:#fbfbfc;color:#202124;font-size:12px;font-family:ui-monospace,'Consoals',monospace;line-height:1.55;resize:vertical;outline:none;box-sizing:border-box;" spellcheck="false" placeholder='{ "groups": [ { "name": "财务组", "permissions": ["file.upload"] } ] }'></textarea>
+            <div id="admin-json-status" style="margin:8px 0 0;font-size:13px;"></div>
+            <div id="admin-json-result" style="margin:10px 0 0;font-size:13px;"></div>
+        `, [
+            { text: '关闭', action: () => {} },
+            {
+                text: '预演（不写入）',
+                close: false,
+                action: async () => {
+                    await runConfigApply(String(document.getElementById('admin-json-text')?.value || ''), true);
+                },
+            },
+            {
+                text: '应用',
+                class: 'btn-primary',
+                close: false,
+                action: async () => {
+                    const ok = await Components.confirm('应用这份配置', '确认把这些改动真正写入平台？共享目录与端口改动需要重启服务后才生效。', '应用');
+                    if (!ok) return;
+                    await runConfigApply(String(document.getElementById('admin-json-text')?.value || ''), false);
+                },
+            },
+        ]);
+    }
+
     function downloadTextFile(content, name, mime = 'text/plain') {
         const blob = new Blob([content], { type: mime });
         const url = URL.createObjectURL(blob);
@@ -2534,8 +4012,8 @@ const AdminPanel = (() => {
         if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
-    function bindSectionEvents() {
-        const root = document.getElementById('admin-shell') || getSectionRoot();
+    function bindSectionEvents(scope) {
+        const root = scope || getSectionRoot();
         if (!root) return;
 
         root.querySelectorAll('[data-admin-tip]').forEach((circle) => {
@@ -2559,10 +4037,38 @@ const AdminPanel = (() => {
                 const field = input.getAttribute('data-mount-field');
                 if (field === 'enabled') item.enabled = input.checked;
                 else if (field === 'user_ids') item.user_ids = Array.from(input.selectedOptions || []).map((o) => o.value).filter(Boolean);
+                else if (field === 'write_groups') item.write_groups = Array.from(input.selectedOptions || []).map((o) => o.value).filter(Boolean);
+                else if (field === 'write_users') {
+                    item.write_users = Array.from(input.selectedOptions || []).map((o) => o.value).filter(Boolean);
+                    // Write grantees must also be able to see a restricted mount.
+                    if (String(item.visibility || 'public') === 'restricted') {
+                        const visible = new Set(Array.isArray(item.user_ids) ? item.user_ids : []);
+                        item.write_users.forEach((id) => visible.add(id));
+                        item.user_ids = Array.from(visible);
+                    }
+                }
+                else if (field === 'create_groups') item.create_groups = Array.from(input.selectedOptions || []).map((o) => o.value).filter(Boolean);
+                else if (field === 'create_users') {
+                    item.create_users = Array.from(input.selectedOptions || []).map((o) => o.value).filter(Boolean);
+                    // An upload-only grantee also needs to see a restricted mount.
+                    if (String(item.visibility || 'public') === 'restricted') {
+                        const visible = new Set(Array.isArray(item.user_ids) ? item.user_ids : []);
+                        item.create_users.forEach((id) => visible.add(id));
+                        item.user_ids = Array.from(visible);
+                    }
+                }
                 else if (field) item[field] = input.value;
+                if (field === 'visibility' && String(item.visibility) === 'restricted') {
+                    // Whatever the order the admin picks things in, a write or
+                    // create grantee must stay visible.
+                    const visible = new Set(Array.isArray(item.user_ids) ? item.user_ids : []);
+                    (Array.isArray(item.write_users) ? item.write_users : []).forEach((id) => visible.add(id));
+                    (Array.isArray(item.create_users) ? item.create_users : []).forEach((id) => visible.add(id));
+                    item.user_ids = Array.from(visible);
+                }
                 state.systemDirty = true;
                 updateSystemStatus();
-                if (field === 'visibility') renderSection();
+                if (field === 'visibility' || field === 'mode') renderSection();
             };
             input.addEventListener('input', handler);
             input.addEventListener('change', handler);
@@ -2589,9 +4095,63 @@ const AdminPanel = (() => {
                 const userId = btn.getAttribute('data-user-id') || '';
 
                 if (action === 'mount-add') {
-                    state.mountsDraft.push({ id: '', name: '', path: '', mode: 'ro', enabled: true });
+                    openMountEditor(-1);
+                    return;
+                }
+
+                if (action === 'mount-edit') {
+                    openMountEditor(Number(btn.getAttribute('data-index')));
+                    return;
+                }
+
+                if (false) {
                     state.systemDirty = true;
-                    renderSection();
+
+                    const tbody = document.getElementById('mounts-tbody');
+                    if (!tbody) {
+                        renderSection();
+                        return;
+                    }
+
+                    const idx = state.mountsDraft.length - 1;
+                    const emptyBefore = idx === 0;
+                    const rowHtml = `
+                        <tr>
+                            <td><input class="gd-input" data-mount-index="${idx}" data-mount-field="name" value="" placeholder="例如：公共资料"></td>
+                            <td><input class="gd-input" data-mount-index="${idx}" data-mount-field="path" value="" placeholder="例如：D:\\共享资料"></td>
+                            <td>
+                                <select class="gd-input" data-mount-index="${idx}" data-mount-field="mode">
+                                    <option value="ro" selected>只读</option>
+                                    <option value="rw">读写</option>
+                                </select>
+                            </td>
+                            <td>
+                                <select class="gd-input" data-mount-index="${idx}" data-mount-field="visibility">
+                                    <option value="public" selected>公开所有人</option>
+                                    <option value="users">仅登录用户</option>
+                                    <option value="restricted">指定用户</option>
+                                </select>
+                            </td>
+                            <td style="text-align:center;"><input type="checkbox" data-mount-index="${idx}" data-mount-field="enabled" checked></td>
+                            <td style="text-align:right;"><button class="gd-btn-outline" data-admin-action="mount-remove" data-index="${idx}">删除</button></td>
+                        </tr>`;
+
+                    // Redraw only the table body. The cards above, the table head and
+                    // the rest of the section stay as they are, so adding a row no
+                    // longer looks like the page reloaded.
+                    tbody.innerHTML = emptyBefore ? rowHtml : `${tbody.innerHTML}${rowHtml}`;
+                    bindSectionEvents(tbody);
+
+                    const saveBtn = document.getElementById('system-save-btn');
+                    if (saveBtn) {
+                        try { saveBtn.removeAttribute('disabled'); } catch { saveBtn.disabled = false; }
+                    }
+
+                    const nameInputs = tbody.querySelectorAll('[data-mount-field="name"]');
+                    const lastInput = nameInputs[nameInputs.length - 1];
+                    if (lastInput) {
+                        try { lastInput.focus({ preventScroll: true }); } catch { lastInput.focus(); }
+                    }
                     return;
                 }
 

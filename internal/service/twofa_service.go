@@ -114,10 +114,33 @@ func emailMethodAvailable(user *domain.User) bool {
 	return user.Email2FAEnabled || adminsettings.Require2FA()
 }
 
-// VerifyCredentials checks email/password without issuing tokens.
-func (s *AuthService) VerifyCredentials(ctx context.Context, email, password string) (*domain.User, error) {
-	email = strings.ToLower(strings.TrimSpace(email))
-	user, err := s.userRepo.GetByEmail(ctx, email)
+// FindUserByLoginIdent resolves an account from whatever the sign-in form was
+// filled with: an email address (anything containing "@") or a username. The
+// lookup is case-insensitive for both, so "Admin" and "admin" find the same
+// account.
+func (s *AuthService) FindUserByLoginIdent(ctx context.Context, ident string) (*domain.User, error) {
+	ident = strings.TrimSpace(ident)
+	if ident == "" {
+		return nil, nil
+	}
+	if strings.Contains(ident, "@") {
+		return s.userRepo.GetByEmail(ctx, strings.ToLower(ident))
+	}
+	user, err := s.userRepo.GetByUsername(ctx, ident)
+	if err != nil {
+		return nil, err
+	}
+	if user != nil {
+		return user, nil
+	}
+	// Fallback: an account whose email was typed without its domain part is not
+	// a thing, but an account whose username equals its email still resolves.
+	return s.userRepo.GetByEmail(ctx, strings.ToLower(ident))
+}
+
+// VerifyCredentials checks email/username + password without issuing tokens.
+func (s *AuthService) VerifyCredentials(ctx context.Context, ident, password string) (*domain.User, error) {
+	user, err := s.FindUserByLoginIdent(ctx, ident)
 	if err != nil {
 		return nil, err
 	}

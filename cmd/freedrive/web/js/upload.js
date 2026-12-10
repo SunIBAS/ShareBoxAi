@@ -303,7 +303,17 @@ const Upload = (() => {
             if (!window.CryptoSync?.requireReadyForUpload) {
                 throw new Error('Encryption key sync is unavailable. Reload FreeDrive and sign in again.');
             }
-            CryptoSync.requireReadyForUpload();
+            try {
+                CryptoSync.requireReadyForUpload();
+            } catch (unlockErr) {
+                if (unlockErr?.code === CryptoSync.ERR_UNLOCK_REQUIRED && CryptoSync.requestUnlock) {
+                    const unlocked = await CryptoSync.requestUnlock();
+                    if (!unlocked) throw unlockErr;
+                    CryptoSync.requireReadyForUpload();
+                } else {
+                    throw unlockErr;
+                }
+            }
             const canEncrypt = Boolean(cryptoModule?.canEncrypt?.() && cryptoModule?.generateKey);
             if (!canEncrypt) throw new Error('Secure browser encryption is unavailable. Use HTTPS or the FreeDrive desktop app.');
 
@@ -361,8 +371,11 @@ const Upload = (() => {
             batchUploaded += 1;
             scheduleRefresh();
         } catch (err) {
+            const reason = String(err?.message || err || '').trim();
             statusEl.textContent = I18n.t("Failed");
             statusEl.style.color = 'var(--fd-red)';
+            statusEl.title = reason;
+            Components.toast(reason ? `${file.name}: ${reason}` : `${file.name}: ${I18n.t("Upload failed")}`, 'error', { duration: 8000 });
             batchFailed += 1;
         }
     }

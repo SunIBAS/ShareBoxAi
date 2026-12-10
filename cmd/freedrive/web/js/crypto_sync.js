@@ -490,7 +490,72 @@ var CryptoSync = window.CryptoSync = (() => {
             } catch { /* ignore */ }
             return true;
         }
+        // The device key is gone (new browser, cleared storage, or a session
+        // created without a password login). Ask for the password once so the
+        // account key can be restored or created; uploads need it unlocked.
+        await requestUnlock();
         return true;
+    }
+
+    function promptUnlockPassword() {
+        return new Promise((resolve) => {
+            Components.showModal(
+                I18n.t('Unlock encryption'),
+                `<p style="margin:0 0 12px;font-size:14px;color:#5f6368;line-height:1.45;">
+                    ${I18n.t('Enter your account password to unlock the encryption keys on this device. Files must be unlocked before uploading.')}
+                </p>
+                <input type="password" id="crypto-unlock-password" autocomplete="current-password"
+                    style="width:100%;height:48px;padding:0 14px;border-radius:8px;border:1px solid #dadce0;font-size:15px;box-sizing:border-box;outline:none;">
+                <div id="crypto-unlock-error" style="margin-top:8px;font-size:13px;color:#d93025;min-height:16px;"></div>`,
+                [
+                    {
+                        text: I18n.t('Later'),
+                        class: 'btn-secondary',
+                        close: true,
+                        action: () => {
+                            resolve('');
+                            return true;
+                        },
+                    },
+                    {
+                        text: I18n.t('Unlock'),
+                        class: 'btn-primary',
+                        close: false,
+                        action: async () => {
+                            const input = document.getElementById('crypto-unlock-password');
+                            const errorEl = document.getElementById('crypto-unlock-error');
+                            const password = String(input?.value || '');
+                            if (!password) {
+                                if (errorEl) errorEl.textContent = I18n.t('Enter your password');
+                                return false;
+                            }
+                            if (errorEl) errorEl.textContent = '';
+                            let result;
+                            try {
+                                result = await unlockWithPassword(password);
+                            } catch (err) {
+                                if (errorEl) errorEl.textContent = err?.message || I18n.t('Unlock failed');
+                                return false;
+                            }
+                            Components.hideModal();
+                            resolve(password);
+                            if (result?.setup && result.recoveryCode) {
+                                await showRecoverySetupModal(result.recoveryCode);
+                            }
+                            return true;
+                        },
+                    },
+                ],
+            );
+            setTimeout(() => document.getElementById('crypto-unlock-password')?.focus(), 50);
+        });
+    }
+
+    async function requestUnlock() {
+        if (isUnlocked()) return true;
+        if (!canUse() || !API.isLoggedIn()) return false;
+        const password = await promptUnlockPassword();
+        return Boolean(password) && isUnlocked();
     }
 
     async function buildCryptoUpdateForReset(token, email, newPassword, recoveryCode) {
@@ -533,6 +598,7 @@ var CryptoSync = window.CryptoSync = (() => {
         ERR_NEEDS_RECOVERY,
         ensureUnlockedAfterLogin,
         ensureUnlockedOnAppLoad,
+        requestUnlock,
         showRecoverySetupModal,
         buildCryptoUpdateForReset,
     };

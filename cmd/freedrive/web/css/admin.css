@@ -1,5 +1,4 @@
 /* Google Drive Admin Styles */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Google+Sans:wght@400;500&display=swap');
 
 .gd-storage-container {
     padding: 24px 32px;
@@ -1123,6 +1122,20 @@
 .app.admin-mode .admin-header-left {
     display: flex;
     align-items: center;
+}
+.app.admin-mode .admin-header-right {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: nowrap;
+    gap: 8px;
+    margin-left: auto;
+}
+.app.admin-mode .admin-header-btn {
+    white-space: nowrap;
+    font-size: 13px;
+    padding: 7px 14px;
+    cursor: pointer;
 }
 .app.admin-mode .admin-breadcrumb {
     display: flex;
