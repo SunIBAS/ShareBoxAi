@@ -880,7 +880,7 @@ scripts/
   install.sh              # systemd installation helper
   START-release.txt       # release 包里的使用说明（build.bat 复制成 release\START.txt 与包内 START.txt）
   test-mount-drawer.cjs   # 共享目录两步式抽屉的联动与权限折算测试（node --test）
-  preview-mount-drawer.cjs # 生成 docs/screenshots/preview-mount-drawer-*.png 用的静态预览页
+  preview-mount-drawer.cjs # 生成共享目录权限抽屉的静态预览页
 
 build.bat                 # 双击 = 停旧进程 + 校验并内嵌前端 + 编 go + 整合资源 + 出 build\FreeDrive-<日期>.zip
 build.old.bat             # 上一版脚本的备份（只管本机重启的那个版本）

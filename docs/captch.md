@@ -28,13 +28,13 @@
 
 ![管理后台共享目录](screenshots/shared-admin-panel.png)
 
-权限抽屉分两步：先勾基础权限，再确认最终结果。
+权限抽屉分两步。第 1 步填目录信息，用表格勾游客与登录用户的权限：
 
-![权限抽屉：配置页与确认页](screenshots/preview-mount-drawer-top.png)
+![权限抽屉第 1 步](screenshots/shared-drawer-step1.png)
 
-需要看十段完整对照（选人弹窗、自动修复提示、差异表、地板提示等）时看这张长图：
+第 2 步摊开最终生效的权限，自动补齐的项写明原因：
 
-![权限抽屉十段对照](screenshots/preview-mount-drawer-full.png)
+![权限抽屉第 2 步](screenshots/shared-drawer-step2.png)
 
 ## 四、文件预览
 
@@ -79,5 +79,5 @@
 ## 说明
 
 - 表格、文档、ZIP、影音截图取自本仓库的预览修复验证，文件名是测试用样例。
-- 长图 `preview-mount-drawer-full.png` 由 `node scripts/preview-mount-drawer.cjs` 生成预览页后截图。
+- 管理后台与共享目录的截图取自本仓库编译出的二进制，测试实例挂载了一个宿主机目录「产品资料」。
 - 截图会随界面更新而过时，以实际运行为准。

@@ -33,7 +33,7 @@ go run ./cmd/freedrive
 
 仓库根没有 `freedrive.json` 时，服务会以 `FREEDRIVE_PORT`（默认 8080）为端口写出一个默认配置文件，所以第一次启动直接用 `http://localhost:8080/setup`。想和 release 包一致用 18086，先建好 `freedrive.json` 再启动，或者设 `FREEDRIVE_PORT=18086`。
 
-### 3. 双击打包：`build.bat` → `build\FreeDrive-<日期>.zip`
+### 3. 双击打包：`build.bat` → `build\FreeDrive.zip`
 
 仓库根的 `build.bat` 是**发布打包流水线**，双击就跑完整五步，每步打印一行进度：
 
@@ -41,7 +41,7 @@ go run ./cmd/freedrive
 2. **打包前端。** 前端（`cmd\freedrive\web\` 的 html / css / js / 语言包）由 `//go:embed` 在编译时内嵌进 exe，所以这一步是"让前端可被嵌入"：先确认 `web\index.html` 在，再把 `web\js\*.js` 逐个 `node --check`，语法错就在这里点名是哪个文件，不必等一次完整编译失败。
 3. **打包 go。** `go build -trimpath -ldflags="-s -w" -o build\freedrive.exe .\cmd\freedrive`，剥符号后约 25 MB（不剥约 31 MB）。
 4. **整合资源。** 把 exe、`scripts\START-release.txt` 复成的 `START.txt`、以及一份全新默认 `freedrive.json`（端口 18086 / `zh-CN` / 无挂载）放进暂存目 `build\pkg\`，再逐项回查是否都在。同一个 exe 同时替换 `release\freedrive.exe`，所以 `release\` 仍是可直接双击运行的那一份；但 `release\freedrive.json` 与 `release\data\` 一律不碰——里面是真实端口、挂载与文件库，绝不能进发布包。
-5. **生成压缩包。** `tar -a` 写成 `build\FreeDrive-<yyyy.mm.dd>.zip`，只含 `freedrive.exe`、`freedrive.json`、`START.txt` 三项；成功时结尾打印 `OK: build\FreeDrive-….zip`。
+5. **生成压缩包。** 用 `Compress-Archive` 写成 `build\FreeDrive.zip`，只含 `freedrive.exe`、`freedrive.json`、`START.txt` 三项；成功时结尾打印 `OK: build\FreeDrive.zip`。
 
 脚本**不再启动本地服务**：编完就出发布物，要跑的时候自己双击 `release\freedrive.exe`。所以改完前端或后端，双击一次 `build.bat`，重新开一下 `release\freedrive.exe`，浏览器刷新就能看到新版本。
 
@@ -179,7 +179,7 @@ go run ./cmd/freedrive
 
 **改端口。** 两条路：改 `freedrive.json` 的 `port` 后重启；或者在管理后台的「共享目录」段里改端口（同一段里也有界面语言）并「保存并重启服务」，进程会原地起一个新副本，浏览器刷新即可（它会等旧端口释放之后再监听，所以不用手动等）。
 
-**升级。** 拉新代码后双击 `build.bat`：停旧进程、校验并内嵌前端、编 go、整合资源、出 `build\FreeDrive-<日期>.zip`。`release\freedrive.exe` 会被同一份新快照替换（所以 `release\` 仍可直接双击运行），而 `release\` 里的 `freedrive.json` 和 `data\` 不会被覆盖，账号与文件都在。
+**升级。** 拉新代码后双击 `build.bat`：停旧进程、校验并内嵌前端、编 go、整合资源、出 `build\FreeDrive.zip`。`release\freedrive.exe` 会被同一份新快照替换（所以 `release\` 仍可直接双击运行），而 `release\` 里的 `freedrive.json` 和 `data\` 不会被覆盖，账号与文件都在。
 
 **备份。** 后台可以手动「立即备份」、查看备份列表、下载、从备份恢复、删除旧备份。定时备份默认是**关闭**的，开了之后按设置的周期（每天 / 每周一 / 每月 1 号）和时间（默认 03:00）跑，而且**只备份设置快照，不含文件本体**。真正的整体备份就是拷 `data\` 整个目录。注意备份位置默认值是 `/var/lib/freedrive/backups`，Windows 上要改成本地路径（例如 `D:\freedrive-backups`），否则备份会失败。
 

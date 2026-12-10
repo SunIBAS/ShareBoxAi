@@ -180,7 +180,7 @@ svg {
   font-weight: 400;
   letter-spacing: -.3px;
 }
-.auth-logo svg { margin: 0; width: 42px; height: 38px; }
+.auth-logo svg { margin: 0; width: 42px; height: 42px; }
 .auth-logo h1 {
   font-family: 'Google Sans', 'Roboto', Arial, sans-serif;
   font-size: 30px;

@@ -1,14 +1,14 @@
-# 改动档案（本仓库相对上游）
+# 改动档案（相对原始版本）
 
 本文按文件记录每一处改动、设计取舍与接口细节。想先看重点，回到 [README](../README.md)；操作步骤见 [USAGE.md](USAGE.md)。
 
-## 本仓库说明（相对上游的改动）
+## 本仓库说明（相对原始版本的改动）
 
-操作层面的东西——怎么起服务、首次建号、共享目录怎么配、配置项与运维——都收在 **[USAGE.md](USAGE.md)**。下面几节是本 fork 相对上游的改动档案。
+操作层面的东西——怎么起服务、首次建号、共享目录怎么配、配置项与运维——都收在 **[USAGE.md](USAGE.md)**。下面几节是本仓库相对原始版本的改动档案。
 
 ### 它来自哪个项目
 
-本仓库是开源项目 **[abdullaabdullazade/freedrive](https://github.com/abdullaabdullazade/freedrive)**（MIT License）的修改版（fork），在其之上增加了「匿名共享目录」「首次启动创建管理员」「运行时配置文件」「默认中文界面」「用户组与权限继承」五项能力，其余功能保持上游实现。
+本仓库的代码取自开源项目 **[abdullaabdullazade/freedrive](https://github.com/abdullaabdullazade/freedrive)**（MIT License），在其之上增加了「匿名共享目录」「首次启动创建管理员」「运行时配置文件」「默认中文界面」「用户组与权限继承」五项能力，其余功能保持原始实现。
 
 上游是一个单文件 Go 自托管网盘：一个二进制内嵌 Web 前端与 SQLite，文件存本地磁盘，带管理后台、用户私有空间、加密上传、桌面同步客户端和 Android 客户端。
 
@@ -210,37 +210,41 @@
 
 ### 界面截图（本仓库实拍）
 
-这些截图来自本仓库编译出的二进制，演示环境含三个挂载：公共资料（公开所有人 / 只读）、团队共享（仅登录用户 / 读写）、财务（指定用户 / 只读）。
+截图来自本仓库编译出的二进制。测试实例挂载了一个宿主机目录「产品资料」，内含 PDF、Markdown、PNG、JPG 四个文件。
 
 **首次启动：创建管理员**
 
 ![首次启动创建管理员](screenshots/setup-wizard.png)
 
-**管理后台 → 共享目录：两步式权限抽屉（第 1 步配置，第 2 步确认最终权限与自动修复）**
+**登录页：左侧「公告共享目录」面板，右侧账号登录**
 
-![共享目录权限抽屉：配置页与确认页](screenshots/preview-mount-drawer-top.png)
-
-完整的十段对照（第 1 步、点「＋ 添加用户组」开出的选人弹窗、第 2 步自动修复、保存前的修复说明弹窗、返回修改、多个登录对象各拿各的权限、差异表、地板提示、地板下的第 2 步、列表页）见 [screenshots/preview-mount-drawer-full.png](screenshots/preview-mount-drawer-full.png)；附一段**多个登录用户配置**：`财务组` 只勾「上传 / 新建文件夹」，`设计组` 勾到「删除」，确认页的表格里两组差异一眼可见，落到配置就是 `create_groups: [财务组, 设计组]` 与 `write_groups: [设计组]`。这两张图都由 `node scripts/preview-mount-drawer.cjs` 生成预览页后再截图，不是手画。
+![登录页](screenshots/login-panels-desktop.png)
 
 **管理后台 → 共享目录（列表页）**
 
 ![管理后台共享目录](screenshots/shared-admin-panel.png)
 
-**旧版独立 `/public` 页（已废弃，现由网盘界面接管）**
+**两步式权限抽屉**
 
-![旧版匿名访问公共共享](screenshots/shared-public-anonymous.png)
+第 1 步：目录信息、游客权限、登录用户权限（表格式勾选）。
 
-**旧版已登录访问 `/public`**
+![权限抽屉第 1 步](screenshots/shared-drawer-step1.png)
 
-![旧版登录用户访问公共共享](screenshots/shared-public-signed-in.png)
+第 2 步：摊开最终生效权限，自动补齐的项单独列出原因。
 
-**登录页：左侧「公告共享目录」面板，未登录也能直接进 `/public`**
+![权限抽屉第 2 步](screenshots/shared-drawer-step2.png)
 
-![登录页共享目录面板](screenshots/login-panels-desktop.png)
+**公共共享目录：未登录访客**
 
-窄屏时面板自动叠到登录框上方：
+![匿名访客视角](screenshots/shared-public-anonymous.png)
 
-![窄屏下的登录页共享目录面板](screenshots/login-panels-mobile.png)
+**公共共享目录：已登录用户**
+
+![登录用户视角](screenshots/shared-public-signed-in.png)
+
+**窄屏下的登录页**
+
+![窄屏登录页](screenshots/login-panels-mobile.png)
 
 ### 三步用起来
 
