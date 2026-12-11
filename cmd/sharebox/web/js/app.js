@@ -1484,7 +1484,7 @@ const App = (() => {
             Components.showModal(I18n.t("Send feedback"), `<p style="margin:0;color:var(--fd-text-muted);font-size:14px;line-height:1.45;">${I18n.t("Email your administrator or open an issue in the ShareBox repository with steps to reproduce and screenshots.")}</p>`, [{ text: 'OK', class: 'btn-primary' }]);
         });
         document.getElementById('help-center')?.addEventListener('click', () => {
-            window.open('https://github.com/SunIBAS/file_driver_ai', '_blank', 'noopener');
+            window.open('https://github.com/SunIBAS/ShareBoxAi', '_blank', 'noopener');
         });
 
         document.getElementById('shortcuts-close')?.addEventListener('click', () => {

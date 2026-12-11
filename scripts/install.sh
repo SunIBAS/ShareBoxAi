@@ -3,7 +3,7 @@ set -euo pipefail
 
 
 
-REPO="${SHAREBOX_REPO:-SunIBAS/file_driver_ai}"
+REPO="${SHAREBOX_REPO:-SunIBAS/ShareBoxAi}"
 RELEASE_BASE_URL="https://github.com/${REPO}/releases/latest/download"
 APP_DIR="/opt/sharebox"
 BIN_PATH="$APP_DIR/sharebox"
