@@ -247,6 +247,16 @@
 
 ![登录用户视角](screenshots/shared-public-signed-in.png)
 
+**同一批共享目录，三种账号看到的数量不同**
+
+测试实例挂了三个目录：`产品资料`（公开所有人）、`团队文档`（仅登录用户）、`财务归档`（只指定给李静）。游客只看到 1 个，王海看到 2 个，李静看到 3 个。
+
+![游客只看到公开的一个目录](screenshots/shared-visibility-anonymous.png)
+
+![登录用户看到公开与仅登录用户两个目录](screenshots/shared-visibility-users.png)
+
+![指定用户看到全部三个目录](screenshots/shared-visibility-restricted.png)
+
 **窄屏下的登录页**
 
 ![窄屏登录页](screenshots/login-panels-mobile.png)

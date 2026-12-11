@@ -22,6 +22,22 @@
 |---|---|
 | ![匿名访客](screenshots/shared-public-anonymous.png) | ![登录用户](screenshots/shared-public-signed-in.png) |
 
+可见范围按目录逐个设，三种账号看到的目录数就不一样。同样三个目录：`产品资料` 公开所有人、`团队文档` 仅登录用户、`财务归档` 只指定给李静。
+
+**游客（未登录）：只有「产品资料」**
+
+![游客只看到公开的一个目录](screenshots/shared-visibility-anonymous.png)
+
+**王海（普通登录用户）：多出「团队文档」**
+
+![登录用户看到公开与仅登录用户两个目录](screenshots/shared-visibility-users.png)
+
+**李静（被指定的账号）：三个都能看到**
+
+![指定用户看到全部三个目录](screenshots/shared-visibility-restricted.png)
+
+看不到的目录不会灰显或加锁，而是直接不出现；直接访问它的地址，匿名访客与不在名单里的登录用户都得到 404，与目录不存在没有区别。
+
 ## 三、管理后台 · 共享目录
 
 管理员在这里挂载宿主目录、设只读/读写、按用户组或账号分配权限。
