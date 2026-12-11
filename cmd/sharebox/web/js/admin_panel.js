@@ -2090,7 +2090,10 @@ const AdminPanel = (() => {
             name: '',
             path: '',
             enabled: true,
-            guest: { see: true, upload: false, deletes: false },
+            // 新建时不给游客任何权限：挂载一个目录先只对登录用户开放，
+            // 要公开得自己勾「游客（未登录）」那一行。这一行不勾时，
+            // 折出来的 visibility 是 users，匿名访客看不到也探测不到。
+            guest: { see: false, upload: false, deletes: false },
             users: [defaultSubject({ see: true })],
         };
     }
@@ -2410,18 +2413,18 @@ const AdminPanel = (() => {
         };
     }
 
-    // 把「全体登录用户」收回成只浏览（保留游客给的那部分），让各个用户组 / 账号
-    // 各自分配上传与删除。这是给「一部分人只上传、另一部分人上传+删除」解开地板的操作。
+    // 把「全体登录用户」收回成只浏览，让各个用户组 / 账号各自分配上传与删除。
+    // 这是给「一部分人只上传、另一部分人上传+删除」解开地板的操作：可见性不动，
+    // 只把上传与删除收掉，否则游客没权限时这一行会被一起清零，变成没人能看。
     function mountNarrowDefault() {
         const draft = readMountDraft();
-        const guest = closePerms(draft.guest);
         draft.users = (draft.users || []).map((s) => {
             if (s.kind !== 'default') return s;
             return {
                 ...s,
-                see: guest.see,
-                upload: guest.upload,
-                deletes: guest.deletes,
+                see: true,
+                upload: false,
+                deletes: false,
             };
         });
         mountDraftView = draft;

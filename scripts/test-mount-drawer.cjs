@@ -296,9 +296,12 @@ test('第 1 步把目录信息、游客与登录用户摊成勾选项', async ()
     assert.equal(footer(e, 'mount-drawer-cancel'), '取消');
     assert.equal(footer(e, 'mount-drawer-title').includes('第 1 步'), true);
 
-    // 新建的默认起点：游客可浏览、登录用户也可浏览，没有任何人能写。
-    assert.equal(same(permsOf(e, 'guest'), { see: true, upload: false, deletes: false }), true);
+    // 新建的默认起点：只给登录用户浏览，游客一项都不勾——挂载目录不会顺手公开。
+    assert.equal(same(permsOf(e, 'guest'), { see: false, upload: false, deletes: false }), true);
     assert.equal(same(permsOf(e, 'default'), { see: true, upload: false, deletes: false }), true);
+    const defaultGrants = e.computeMountGrants(e.readMountDraft());
+    assert.equal(defaultGrants.seeLevel, 'users', '新建默认是“仅登录用户”');
+    assert.equal(defaultGrants.mount.visibility, 'users');
 
     // 第 1 步不出现 ①②③ 式说明，也不暴露内部档位词。
     const html = e.body.innerHTML;
