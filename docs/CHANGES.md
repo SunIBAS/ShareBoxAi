@@ -47,7 +47,8 @@
 | `internal/api/handlers/system_handler.go` | 后台读取/保存运行时配置、重启服务、按路径保留挂载 ID |
 | `cmd/sharebox/web/public.html`（已删除） | 旧的独立匿名共享页，现在 `/public` 直接由 `index.html` 以访客模式打开，不再有第二套界面 |
 | `cmd/sharebox/web/setup.html` | 首次启动创建管理员页 |
-| `cmd/sharebox/web/favicon.svg`、`docs/favicon.svg` | 新 logo 的独立 SVG（云朵 + 文件夹 + 共享节点），默认「青碧」配色，带深色圆角底板，标签页与 README 共用 |
+| `cmd/sharebox/web/favicon.svg`、`docs/favicon.svg` | 新 logo 的独立 SVG（云朵 + 文件夹 + 共享节点），默认「青碧」配色，带深色圆角底板，供标签页使用 |
+| `docs/logo.svg` | 同一标记的透明底版本：不画底板，画布裁到图形与投影范围，供 README 顶部使用，深浅两种页面底色下都不出方块 |
 | `cmd/sharebox/web/css/logo.css` | logo 的 9 个颜色槽（`--fd-logo-cloud-1/2/3`、`--fd-logo-folder-1/2`、`--fd-logo-share-1/2`、`--fd-logo-ink`、`--fd-logo-node`）与十套主题的配色调色板；内联 SVG 的 `stop-color` / `fill` / `stroke` 全部由 `.fdm-*` 类取这些变量 |
 | `internal/domain/group.go` | 用户组模型与 5 项能力定义（`file.upload`、`folder.create`、`share.link`、`file.delete.permanent`、`mount.write`）、权限归一化与合并规则、默认组 ID |
 | `internal/repository/sqlite/group_repo.go` | 用户组 CRUD；删除组时把成员迁回默认组 |

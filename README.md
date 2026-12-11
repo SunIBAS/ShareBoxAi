@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/favicon.svg" width="96" alt="云盒标志" />
+  <img src="docs/logo.svg" width="112" alt="云盒标志" />
 </p>
 
 <h1 align="center">云盒</h1>

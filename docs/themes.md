@@ -92,7 +92,8 @@ theme 选择存在 `localStorage` 的 `fd_theeme`，`<head>` 里的小脚本在�
 
 logo 是一个独立的 SVG 标记（云朵 + 前层文件夹 + 右侧共享节点，含人物连线）。它有两个形态：
 
-- `cmd/sharebox/web/favicon.svg`（`docs/favicon.svg` 是同一份副本）：标签页与 README 用的独立文件，颜色写死成默认「青碧」，带一块深色圆角底板，16px 下也能看出轮廓。
+- `cmd/sharebox/web/favicon.svg`：标签页用，颜色写死成默认「青碧」，带一块深色圆角底板，16px 下也能看出轮廓；`docs/favicon.svg` 是同一份副本。
+- `docs/logo.svg`：README 顶部用，画的是同一个标记，但不画底板、画布裁到图形本身，白底和深色底都由页面决定。
 - 页面内的内联 SVG：只写 `.fdm-*` 类，不写颜色，由 `cmd/sharebox/web/css/logo.css` 的 `--fd-logo-*` 变量取色，所以切主题时 logo 一起换。
 
 九个颜色槽：`cloud-1/2/3`（云朵渐变起 / 中 / 止）、`folder-1/2`（前层文件夹）、`share-1/2`（右侧共享块）、`ink`（人物连线与描边）、`node`（人物节点圆底色，叠 28% 透明）。
